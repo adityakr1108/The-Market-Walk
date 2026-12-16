@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { sqliteDB } from './sqliteDatabase';
+import { initializeProducts } from './initializeProducts';
 
 interface User {
   id: string;
@@ -533,14 +534,7 @@ class Database {
       });
     }
 
-    // Initialize products from external data
-    const existingProducts = this.getProducts();
-    if (existingProducts.length < 30) {
-      // Import and initialize products
-      import('./initializeProducts').then(({ initializeProducts }) => {
-        initializeProducts();
-      });
-    }
+    initializeProducts(this);
 
     // Initialize default coupons
     const existingCoupons = this.getCoupons();

@@ -19,14 +19,15 @@ const Shop: React.FC = () => {
   const { user } = useAuth();
   const [products, setProducts] = useState<Product[]>([]);
   const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
-  const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const searchFromUrl = searchParams.get('search') ?? '';
+  const [searchQuery, setSearchQuery] = useState(searchFromUrl);
+  const selectedCategory = searchParams.get('category') ?? 'all';
   const [selectedBrand, setSelectedBrand] = useState('all');
   const [priceRange, setPriceRange] = useState([0, 1000]);
   const [minRating, setMinRating] = useState(0);
   const [showInStock, setShowInStock] = useState(false);
-  const [showPremiumOnly, setShowPremiumOnly] = useState(false);
-  const [showTrendingOnly, setShowTrendingOnly] = useState(false);
+  const showPremiumOnly = searchParams.get('premium') === 'true';
+  const showTrendingOnly = searchParams.get('trending') === 'true';
   const [sortBy, setSortBy] = useState('name');
   const [isFiltersOpen, setIsFiltersOpen] = useState(false);
   const [wishlist, setWishlist] = useState<string[]>([]);
@@ -34,6 +35,10 @@ const Shop: React.FC = () => {
   // Get unique categories and brands
   const categories = [...new Set(products.map(p => p.category))];
   const brands = [...new Set(products.map(p => p.brand))];
+
+  useEffect(() => {
+    setSearchQuery(searchFromUrl);
+  }, [searchFromUrl]);
 
   useEffect(() => {
     const allProducts = database.getProducts();
@@ -127,7 +132,14 @@ const Shop: React.FC = () => {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    setSearchParams(searchQuery ? { search: searchQuery } : {});
+    setShopParam('search', searchQuery.trim());
+  };
+
+  const setShopParam = (key: string, value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setSearchParams(next);
   };
 
   const handleAddToWishlist = (productId: string) => {
@@ -144,13 +156,10 @@ const Shop: React.FC = () => {
 
   const resetFilters = () => {
     setSearchQuery('');
-    setSelectedCategory('all');
     setSelectedBrand('all');
-    setPriceRange([0, Math.max(...products.map(p => p.price))]);
+    setPriceRange([0, Math.ceil(Math.max(0, ...products.map(p => p.price)))]);
     setMinRating(0);
     setShowInStock(false);
-    setShowPremiumOnly(false);
-    setShowTrendingOnly(false);
     setSortBy('name');
     setSearchParams({});
   };
@@ -160,11 +169,11 @@ const Shop: React.FC = () => {
   };
 
   const handlePremiumOnlyChange = (checked: boolean | "indeterminate") => {
-    setShowPremiumOnly(checked === true);
+    setShopParam('premium', checked === true ? 'true' : '');
   };
 
   const handleTrendingOnlyChange = (checked: boolean | "indeterminate") => {
-    setShowTrendingOnly(checked === true);
+    setShopParam('trending', checked === true ? 'true' : '');
   };
 
   return (
@@ -214,7 +223,7 @@ const Shop: React.FC = () => {
               {/* Category */}
               <div>
                 <Label className="text-white mb-2 block">Category</Label>
-                <Select value={selectedCategory} onValueChange={setSelectedCategory}>
+                <Select value={selectedCategory} onValueChange={value => setShopParam('category', value === 'all' ? '' : value)}>
                   <SelectTrigger className="cosmic-input">
                     <SelectValue placeholder="Select category" />
                   </SelectTrigger>

@@ -1,5 +1,5 @@
 
-import { Product } from './database';
+import type { Product } from './database';
 
 export const productData: Omit<Product, 'id' | 'rating' | 'reviewCount' | 'inStock' | 'specifications'>[] = [
   // Electronics

@@ -1,4 +1,4 @@
-
+import { EmptyState } from '@/components/EmptyState';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -20,14 +20,7 @@ const Orders: React.FC = () => {
   }, [user]);
 
   if (!user) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-16">
-        <div className="text-center">
-          <h1 className="text-3xl font-bold text-white mb-4">Please sign in</h1>
-          <p className="text-gray-400">You need to be logged in to view your orders.</p>
-        </div>
-      </div>
-    );
+    return <EmptyState icon={Package} title="Sign in to view your orders" description="Sign in to continue to your account." action="Sign in" to="/sign-in" from="/orders" />;
   }
 
   const getStatusIcon = (status: Order['status']) => {
@@ -58,34 +51,16 @@ const Orders: React.FC = () => {
 
   if (orders.length === 0) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-16">
-        <div className="text-center">
-          <div className="text-8xl mb-6">📦</div>
-          <h1 className="text-3xl font-bold text-white mb-4">No orders yet</h1>
-          <p className="text-gray-400 mb-8">
-            You haven't placed any orders yet. Start exploring our cosmic collection!
-          </p>
-          <Button asChild className="btn-primary">
-            <Link to="/shop">
-              <Package className="w-4 h-4 mr-2" />
-              Start Shopping
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <EmptyState icon={Package} title="No orders yet" description="Your orders will appear here after checkout." />
     );
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold text-white mb-2">
-          My <span className="text-gradient">Orders</span>
-        </h1>
-        <p className="text-gray-400">
-          Track and manage your cosmic deliveries
-        </p>
-      </div>
+    <div className="store-page">
+      <header className="store-title">
+        <h1>Order history</h1>
+        <p>Review your purchases and track their status.</p>
+      </header>
 
       <div className="space-y-6">
         {orders.map((order) => (

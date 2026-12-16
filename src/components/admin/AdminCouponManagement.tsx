@@ -131,10 +131,10 @@ const AdminCouponManagement: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex justify-between items-center">
+      <header className="store-title flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-bold text-white mb-2">
-            Coupon <span className="text-gradient">Management</span>
+            Coupons
           </h1>
           <p className="text-gray-400">Create and manage discount coupons</p>
         </div>
@@ -142,7 +142,7 @@ const AdminCouponManagement: React.FC = () => {
           <Plus className="w-4 h-4 mr-2" />
           Add Coupon
         </Button>
-      </div>
+      </header>
 
       {/* Coupon Form */}
       {showForm && (

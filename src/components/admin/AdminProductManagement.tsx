@@ -152,12 +152,12 @@ const AdminProductManagement: React.FC = () => {
   return (
     <div className="space-y-6 p-6">
       {/* Header */}
-      <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
+      <header className="store-title flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-white mb-2">
-            Product <span className="text-gradient">Management</span>
+            Inventory
           </h1>
-          <p className="text-gray-400">Manage your product inventory</p>
+          <p className="text-gray-400">Search the catalog, edit listings, and update stock.</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <Button onClick={exportToCSV} variant="outline" className="bg-blue-500/20 text-blue-400 hover:bg-blue-500/40">
@@ -177,7 +177,7 @@ const AdminProductManagement: React.FC = () => {
             Add Product
           </Button>
         </div>
-      </div>
+      </header>
 
       {/* Search */}
       <Card className="admin-card">
@@ -332,7 +332,7 @@ const AdminProductManagement: React.FC = () => {
       )}
 
       {/* Products Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
         {filteredProducts.map((product) => (
           <Card key={product.id} className="admin-card hover:shadow-xl transition-all duration-300">
             <CardContent className="p-4 space-y-4">

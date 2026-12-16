@@ -1,10 +1,10 @@
-import React from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ArrowUpRight, Heart, ShoppingBag, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardFooter } from '@/components/ui/card';
-import { Star, Heart, Package, TrendingUp } from 'lucide-react';
-import { Product } from '@/lib/database';
+import { CatalogImage } from '@/components/CatalogImage';
+import { database } from '@/lib/database';
+import type { Product } from '@/lib/database';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
 import { toast } from '@/hooks/use-toast';
@@ -15,183 +15,72 @@ interface ProductCardProps {
   isInWishlist?: boolean;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ 
-  product, 
-  onAddToWishlist, 
-  isInWishlist = false 
-}) => {
-  const { isAuthenticated, user } = useAuth();
+const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+export function ProductCard({ product, onAddToWishlist, isInWishlist = false }: ProductCardProps) {
+  const { user } = useAuth();
   const { addToCart } = useCart();
+  const [, refresh] = useState(0);
+  const saved = onAddToWishlist ? isInWishlist : Boolean(user && database.getWishlist(user.id).some(item => item.productId === product.id));
+  const soldOut = !product.inStock || product.stock <= 0;
+  const premiumLocked = product.isPremiumExclusive && !user?.isPremium;
+  const href = '/product/' + product.id;
 
-  const handleAddToCart = () => {
-    if (!isAuthenticated) {
-      toast({
-        title: "Authentication required",
-        description: "Please sign in to add items to your cart.",
-        variant: "destructive",
-      });
+  function toggleWishlist() {
+    if (!user) {
+      toast({ title: 'Sign in to save this item', variant: 'destructive' });
       return;
     }
-
-    if (product.isPremiumExclusive && !user?.isPremium) {
-      toast({
-        title: "Premium required",
-        description: "This is a premium exclusive product. Upgrade to access it!",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (!product.inStock || product.stock <= 0) {
-      toast({
-        title: "Out of stock",
-        description: "This product is currently out of stock.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    addToCart(product);
-    toast({
-      title: "Added to cart!",
-      description: `${product.name} has been added to your cart.`,
-    });
-  };
-
-  const handleWishlistToggle = () => {
-    if (!isAuthenticated) {
-      toast({
-        title: "Authentication required",
-        description: "Please sign in to manage your wishlist.",
-        variant: "destructive",
-      });
-      return;
-    }
-
     if (onAddToWishlist) {
       onAddToWishlist(product.id);
+    } else {
+      if (saved) database.removeFromWishlist(user.id, product.id);
+      else database.addToWishlist(user.id, product.id);
+      refresh(value => value + 1);
     }
-  };
+  }
 
-  const renderStars = (rating: number) => {
-    return Array.from({ length: 5 }, (_, index) => (
-      <Star
-        key={index}
-        className={`h-3 w-3 ${
-          index < Math.floor(rating)
-            ? 'text-yellow-400 fill-current'
-            : 'text-gray-500'
-        }`}
-      />
-    ));
-  };
-
-  const getStockBadge = () => {
-    if (!product.inStock || product.stock <= 0) {
-      return <Badge variant="destructive" className="text-xs">Out of Stock</Badge>;
+  function add() {
+    if (!user) {
+      toast({ title: 'Sign in to add items to your cart', variant: 'destructive' });
+      return;
     }
-    if (product.stock <= 5) {
-      return <Badge className="bg-orange-500 text-white text-xs">Low Stock</Badge>;
-    }
-    return null;
-  };
-
-  const isOutOfStock = !product.inStock || product.stock <= 0;
-  const isPremiumProduct = product.isPremiumExclusive;
-  const isTrendingProduct = product.isTrending;
-
-  // Card style logic for premium and trending
-  let cardClass = 'theme-card';
-  if (isPremiumProduct && isTrendingProduct) {
-    cardClass = 'combo-card';
-  } else if (isPremiumProduct) {
-    cardClass = 'premium-card';
-  } else if (isTrendingProduct) {
-    cardClass = 'trending-card';
+    if (soldOut || premiumLocked) return;
+    addToCart(product);
+    toast({ title: 'Added to cart', description: product.name });
   }
 
   return (
-    <Card className={`${cardClass} group hover:scale-[1.02] transition-all duration-300 overflow-hidden flex flex-col h-full`}>
+    <article className="catalog-card">
       <div className="relative">
-        <Link to={`/product/${product.id}`}>
-          <div className="aspect-square overflow-hidden">
-            <img
-              src={product.imageUrl}
-              alt={product.name}
-              className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
-            />
-          </div>
+        <Link to={href} className="catalog-photo" aria-label={'View ' + product.name}>
+          <CatalogImage src={product.imageUrl} alt={product.name} />
         </Link>
-        
-        {/* Wishlist Button */}
-        <button
-          onClick={handleWishlistToggle}
-          className="absolute top-3 right-3 p-2 rounded-full bg-black/50 backdrop-blur-sm hover:bg-black/70 transition-all duration-200"
-        >
-          <Heart 
-            className={`h-4 w-4 transition-colors ${
-              isInWishlist ? 'text-red-500 fill-current' : 'text-white hover:text-red-400'
-            }`}
-          />
+        {(product.isPremiumExclusive || product.isTrending || soldOut || product.stock <= 5) && (
+          <div className="catalog-photo-label">
+            {product.isPremiumExclusive && <span className="catalog-flag catalog-flag-premium">Premium</span>}
+            {product.isTrending && <span className="catalog-flag">Trending</span>}
+            {(soldOut || product.stock <= 5) && <span className="catalog-flag catalog-flag-stock">{soldOut ? 'Sold out' : 'Low stock'}</span>}
+          </div>
+        )}
+        <button type="button" onClick={toggleWishlist} aria-pressed={saved} aria-label={(saved ? 'Remove from wishlist: ' : 'Save to wishlist: ') + product.name} className="catalog-heart">
+          <Heart size={17} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
         </button>
       </div>
-
-      <CardContent className="p-4 flex-1 flex flex-col space-y-3">
-        <Link to={`/product/${product.id}`}>
-          <h3 className="font-semibold text-white group-hover:text-primary transition-colors line-clamp-2 leading-tight">
-            {product.name}
-          </h3>
-        </Link>
-        
-        <p className="text-sm text-gray-400 line-clamp-2 flex-1">
-          {product.description}
-        </p>
-
-        <div className="flex items-center space-x-1">
-          {renderStars(product.rating)}
-          <span className="text-sm text-gray-400 ml-2">
-            ({product.reviewCount})
+      <div className="catalog-body">
+        <div className="catalog-brand">{product.brand || product.category}</div>
+        <Link to={href} className="catalog-name line-clamp-2 hover:underline"><h3>{product.name}</h3></Link>
+        <div className="catalog-meta">
+          <strong>{dollars.format(product.price)}</strong>
+          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground" aria-label={product.rating + ' out of 5, ' + product.reviewCount + ' reviews'}>
+            <Star size={13} className="fill-amber-400 text-amber-400" aria-hidden="true" />
+            {product.rating.toFixed(1)} <span>({product.reviewCount})</span>
           </span>
         </div>
-
-        <div className="flex items-center justify-between">
-          <div>
-            <span className={`text-xl font-bold ${isPremiumProduct && user?.isPremium ? 'text-premium-gold' : 'text-theme-green'}`}>
-              ${product.price.toFixed(2)}
-            </span>
-            <p className="text-xs text-gray-500">
-              Stock: {product.stock}
-            </p>
-          </div>
-          <div className="text-right">
-            <Badge variant="secondary" className="text-xs bg-card/80 text-gray-300 mb-1">
-              {product.brand}
-            </Badge>
-            <p className="text-xs text-gray-400">{product.category}</p>
-          </div>
-        </div>
-      </CardContent>
-
-      <CardFooter className="p-4 pt-0 mt-auto">
-        <Button 
-          onClick={handleAddToCart}
-          disabled={isOutOfStock}
-          className={`w-full transition-all duration-300 ${
-            isOutOfStock 
-              ? 'bg-gray-600 cursor-not-allowed opacity-50' 
-              : isPremiumProduct && isTrendingProduct
-                ? 'btn-combo'
-                : isPremiumProduct && user?.isPremium
-                  ? 'btn-premium'
-                  : isTrendingProduct
-                    ? 'btn-trending'
-                    : 'btn-primary'
-          }`}
-        >
-          <Package className="w-4 h-4 mr-2" />
-          {isOutOfStock ? 'Out of Stock' : 'Add to Cart'}
-        </Button>
-      </CardFooter>
-    </Card>
+        {premiumLocked && !soldOut
+          ? <Button asChild variant="outline" className="catalog-buy"><Link to={href}>View details <ArrowUpRight size={14} /></Link></Button>
+          : <Button type="button" variant="secondary" className="catalog-buy" disabled={soldOut} onClick={add}><ShoppingBag size={15} /> {soldOut ? 'Sold out' : 'Add to cart'}</Button>}
+      </div>
+    </article>
   );
-};
+}

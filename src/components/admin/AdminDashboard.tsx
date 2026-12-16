@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { database, Order, Product, User } from '@/lib/database';
+import { database, Order } from '@/lib/database';
 import { Users, Package, ShoppingCart, AlertCircle, TrendingUp, DollarSign } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import SalesForecast from './SalesForecast';
@@ -42,14 +42,14 @@ const AdminDashboard: React.FC = () => {
   };
 
   const StatCard = ({ title, value, icon: Icon, color }: any) => (
-    <Card className="galaxy-card">
-      <CardContent className="p-6">
+    <Card className="admin-card admin-metric">
+      <CardContent className="p-4 sm:p-5">
         <div className="flex items-center justify-between">
           <div>
             <p className="text-gray-400 text-sm font-medium">{title}</p>
-            <p className={`text-2xl font-bold ${color}`}>{value}</p>
+            <p className="mt-1.5 text-2xl font-bold tracking-tight text-foreground">{value}</p>
           </div>
-          <Icon className={`w-8 h-8 ${color}`} />
+          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent"><Icon className={`size-4 ${color}`} aria-hidden="true" /></span>
         </div>
       </CardContent>
     </Card>
@@ -57,15 +57,13 @@ const AdminDashboard: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-white mb-2">
-          Admin <span className="text-gradient">Dashboard</span>
-        </h1>
-        <p className="text-gray-400">Overview of your cosmic store</p>
-      </div>
+      <header className="store-title">
+        <h1>Store overview</h1>
+        <p>Track sales, inventory, and customer activity.</p>
+      </header>
 
       {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3 lg:gap-4 2xl:grid-cols-6">
         <StatCard
           title="Total Users"
           value={stats.totalUsers}

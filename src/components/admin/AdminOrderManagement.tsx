@@ -69,12 +69,10 @@ const AdminOrderManagement: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-bold text-white mb-2">
-          Order <span className="text-gradient">Management</span>
-        </h1>
-        <p className="text-gray-400">Track and manage customer orders</p>
-      </div>
+      <header className="store-title">
+        <h1>Orders</h1>
+        <p>Review purchases, payment totals, and delivery status.</p>
+      </header>
 
       {/* Filters */}
       <Card className="galaxy-card">

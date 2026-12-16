@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/EmptyState';
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -231,21 +232,7 @@ const Cart: React.FC = () => {
 
   if (items.length === 0) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-16">
-        <div className="text-center">
-          <div className="text-8xl mb-6">🛒</div>
-          <h1 className="text-3xl font-bold text-white mb-4">Your cart is empty</h1>
-          <p className="text-gray-400 mb-8">
-            Looks like you haven't added any cosmic items to your cart yet.
-          </p>
-          <Button asChild className="btn-primary">
-            <Link to="/shop">
-              <ShoppingBag className="w-4 h-4 mr-2" />
-              Start Shopping
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <EmptyState icon={ShoppingBag} title="Your cart is empty" description="Add something from the catalog when you’re ready to shop." />
     );
   }
 
@@ -256,19 +243,15 @@ const Cart: React.FC = () => {
   const total = subtotal - discount + shipping + tax;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold text-white mb-2">
-          Shopping <span className="text-gradient">Cart</span>
-        </h1>
-        <p className="text-gray-400">
-          {items.length} item{items.length !== 1 ? 's' : ''} in your cosmic cart
-        </p>
-      </div>
+    <div className="store-page">
+      <header className="store-title">
+        <h1>Cart</h1>
+        <p>Review your items, apply a discount code, and choose delivery.</p>
+      </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,24rem)] gap-5 lg:gap-7">
         {/* Cart Items */}
-        <div className="lg:col-span-2 space-y-4">
+        <div className="min-w-0 space-y-4">
           {items.map((item) => (
             <Card key={item.productId} className="galaxy-card">
               <CardContent className="p-6">
@@ -366,14 +349,14 @@ const Cart: React.FC = () => {
 
         {/* Order Summary */}
         <div className="lg:col-span-1">
-          <Card className="galaxy-card sticky top-24">
+          <Card className="galaxy-card lg:sticky lg:top-24">
             <CardHeader>
-              <CardTitle className="text-white">Order Summary</CardTitle>
+              <CardTitle className="text-foreground">Order summary</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               {/* Coupon Section */}
               <div className="p-3 rounded-lg bg-galaxy-purple/10 border border-galaxy-purple-light/20">
-                <Label className="text-white mb-2 block">Coupon Code</Label>
+                <Label htmlFor="checkout-coupon" className="text-foreground mb-2 block">Coupon code</Label>
                 {appliedCoupon ? (
                   <div className="flex items-center justify-between p-2 bg-green-500/20 rounded">
                     <div className="flex items-center space-x-2">
@@ -392,6 +375,7 @@ const Cart: React.FC = () => {
                 ) : (
                   <div className="flex space-x-2">
                     <Input
+                      id="checkout-coupon"
                       placeholder="Enter coupon code"
                       value={couponCode}
                       onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
@@ -407,9 +391,6 @@ const Cart: React.FC = () => {
                     </Button>
                   </div>
                 )}
-                <p className="text-xs text-gray-400 mt-2">
-                  Try: SAVE10, FLAT100, FREESHIP
-                </p>
               </div>
 
               {/* Shipping Location */}
@@ -419,8 +400,8 @@ const Cart: React.FC = () => {
                   Delivery Location
                 </Label>
                 <Select value={selectedLocation} onValueChange={handleLocationChange}>
-                  <SelectTrigger className="cosmic-input">
-                    <SelectValue placeholder="Select your city" />
+                  <SelectTrigger className="cosmic-input" aria-label="Delivery location">
+                    <SelectValue placeholder="Select your region" />
                   </SelectTrigger>
                   <SelectContent className="galaxy-card border-galaxy-purple-light/20">
                     {shippingLocations.map((location) => (

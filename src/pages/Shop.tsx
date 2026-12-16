@@ -177,20 +177,19 @@ const Shop: React.FC = () => {
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold text-white mb-4">
-          Cosmic <span className="text-gradient">Store</span>
-        </h1>
-        <p className="text-gray-400">
-          Discover premium technology from across the galaxy
-        </p>
-      </div>
+    <div className="store-page">
+      <header className="store-title">
+        <h1>{selectedCategory === 'all' ? 'Shop the catalog' : selectedCategory}</h1>
+        <p>{showTrendingOnly ? 'Browse products marked as trending.' : 'Search, filter, and compare products across the store.'}</p>
+      </header>
 
-      <div className="flex flex-col lg:flex-row gap-8">
+      <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)]">
         {/* Filters Sidebar */}
-        <div className="lg:w-1/4">
-          <Card className="galaxy-card sticky top-24">
+        <aside>
+          <Button type="button" variant="outline" className="mb-3 w-full justify-between lg:hidden" aria-expanded={isFiltersOpen} aria-controls="catalog-filters" onClick={() => setIsFiltersOpen(value => !value)}>
+            <span className="inline-flex items-center gap-2"><Filter size={16} /> Filters</span> <ChevronDown size={15} />
+          </Button>
+          <Card id="catalog-filters" className={'galaxy-card lg:sticky lg:top-24 ' + (isFiltersOpen ? 'block' : 'hidden lg:block')}>
             <CardHeader>
               <div className="flex items-center justify-between">
                 <CardTitle className="text-white flex items-center">
@@ -328,12 +327,12 @@ const Shop: React.FC = () => {
               </div>
             </CardContent>
           </Card>
-        </div>
+        </aside>
 
         {/* Products Grid */}
-        <div className="lg:w-3/4">
+        <div className="min-w-0">
           {/* Results Header */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 space-y-4 sm:space-y-0">
+          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-5 gap-3 rounded-xl border border-border bg-card px-3 py-3 sm:px-4">
             <div>
               <p className="text-gray-400">
                 Showing {filteredProducts.length} of {products.filter(p => !p.isPremiumExclusive || user?.isPremium).length} products
@@ -360,7 +359,7 @@ const Shop: React.FC = () => {
 
           {/* Products Grid */}
           {filteredProducts.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3 sm:gap-5">
               {filteredProducts.map((product) => (
                 <ProductCard
                   key={product.id}
@@ -371,8 +370,8 @@ const Shop: React.FC = () => {
               ))}
             </div>
           ) : (
-            <div className="text-center py-12">
-              <div className="text-6xl mb-4">🌌</div>
+            <div className="store-empty">
+              <span className="store-empty-icon"><Search size={24} aria-hidden="true" /></span>
               <h3 className="text-2xl font-semibold text-white mb-2">No products found</h3>
               <p className="text-gray-400 mb-6">
                 Try adjusting your filters or search terms

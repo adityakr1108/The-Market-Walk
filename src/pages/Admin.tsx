@@ -43,18 +43,19 @@ const Admin: React.FC = () => {
   }
 
   return (
-    <div className="flex min-h-screen bg-theme-black">
+    <div className="admin-shell">
       <AdminSidebar />
       
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="admin-workspace">
         <AdminHeader />
         
-        <div className="flex-1 overflow-auto">
+        <div className="admin-view">
           <Routes>
             <Route path="/" element={<AdminDashboard />} />
             <Route path="/products" element={<AdminProductManagement />} />
             <Route path="/orders" element={<AdminOrderManagement />} />
             <Route path="/coupons" element={<AdminCouponManagement />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
           </Routes>
         </div>
       </div>

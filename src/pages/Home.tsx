@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { ArrowDown, ArrowRight, Armchair, Gamepad2, Headphones, Laptop, Shirt, Watch } from 'lucide-react';
+import { ArrowRight, Armchair, Gamepad2, Headphones, Laptop, Shirt, Watch } from 'lucide-react';
 import { BannerCarousel } from '@/components/BannerCarousel';
 import { ProductCard } from '@/components/ProductCard';
 import { useAuth } from '@/contexts/AuthContext';
@@ -35,7 +35,7 @@ function ProductShelf({ id, title, link, products }: {
           View all <ArrowRight aria-hidden="true" size={16} />
         </Link>
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {products.map(product => <ProductCard key={product.id} product={product} />)}
       </div>
     </section>
@@ -51,50 +51,32 @@ export default function Home() {
   const availableDepartments = departments.filter(({ name }) => products.some(product => product.category === name));
 
   return (
-    <div className="mx-auto max-w-[1440px] space-y-12 px-4 pb-16 pt-5 sm:px-8 sm:pt-8 lg:space-y-16 lg:px-12">
-      <section aria-labelledby="storefront-title" className="overflow-hidden rounded-3xl border border-white/10 bg-[#171b16] text-white shadow-xl">
-        <div className="grid lg:grid-cols-[1fr_1fr]">
-          <div className="relative isolate flex flex-col items-start justify-center overflow-hidden bg-[radial-gradient(ellipse_at_bottom_left,#2d4028,transparent_70%)] p-6 sm:p-11 lg:min-h-[458px] lg:p-14">
-            <span className="mb-5 text-xs font-semibold uppercase tracking-[0.25em] text-[#c7e897]">Galaxy Store</span>
-            <h1 id="storefront-title" className="max-w-[14ch] text-4xl font-bold leading-[1.02] tracking-[-0.045em] sm:text-6xl lg:text-[4.25rem]">
-              Find your next favorite.
-            </h1>
-            <p className="mt-5 max-w-[36ch] text-base leading-relaxed text-[#cfdbc9] sm:text-lg">
-              Shop tech, gaming gear, fashion, and essentials for home.
-            </p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Link to="/shop" className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[#d5f6a3] px-5 py-2.5 text-sm font-semibold text-[#192319] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
-                Shop all products <ArrowRight aria-hidden="true" size={17} />
-              </Link>
-              {trending.length > 0 && (
-                <a href="#trending" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-white/30 px-5 py-2.5 text-sm font-semibold transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
-                  See what’s trending <ArrowDown aria-hidden="true" size={16} />
-                </a>
-              )}
-            </div>
+    <div className="store-page space-y-12 lg:space-y-16">
+      <section aria-labelledby="storefront-title" className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]">
+        <div className="relative isolate grid min-h-[26rem] overflow-hidden rounded-[1.4rem] border border-white/10 bg-[#20204e] text-[#f9f7ff] lg:min-h-[31rem]">
+          <img src="/storefront-laptop.webp" alt="" fetchPriority="high" width={1300} height={1000} className="absolute inset-0 -z-20 h-full w-full object-cover object-[60%_45%]" />
+          <div className="absolute inset-0 -z-10 bg-gradient-to-r from-[#191735] via-[#24214be8] to-[#19173545]" />
+          <div className="relative flex max-w-xl flex-col items-start justify-center p-6 sm:p-10 lg:p-12">
+            <h1 id="storefront-title" className="max-w-[12ch] text-[2.8rem] font-bold leading-[.98] tracking-[-0.065em] sm:text-6xl lg:text-7xl">Gear for work and play.</h1>
+            <p className="mt-5 max-w-[32ch] text-base leading-relaxed text-[#e1def1] sm:text-lg">Discover electronics, gaming gear, audio, and essentials for everyday life.</p>
+            <Link to="/shop" className="mt-7 inline-flex min-h-11 items-center gap-3 rounded-full bg-[#d5c9ff] px-5 py-2.5 text-sm font-bold text-[#221745] transition-colors hover:bg-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+              Shop the catalog <ArrowRight aria-hidden="true" size={18} />
+            </Link>
           </div>
-          <Link to={departmentLink('Audio')} className="group relative isolate block min-h-[250px] bg-[#524235] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-5px] focus-visible:outline-white sm:min-h-[320px]" aria-label="Shop the Audio collection">
-            <img
-              src="/storefront-headphones.webp"
-              alt=""
-              fetchPriority="high"
-              width={1200}
-              height={1050}
-              className="absolute inset-0 h-full w-full object-cover object-center motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.025]"
-            />
-            <div className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-black/80 to-transparent" />
-            <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-3 p-5 sm:p-8">
-              <div>
-                <span className="text-xs font-semibold uppercase tracking-[0.19em] text-[#e8e3da]">Collection</span>
-                <span className="mt-1 block text-2xl font-semibold tracking-tight sm:text-3xl">Audio</span>
-              </div>
-              <span className="grid size-11 place-items-center rounded-full border border-white/40 bg-black/20 transition-colors group-hover:bg-black/65">
-                <ArrowRight aria-hidden="true" size={20} />
-              </span>
-            </div>
+        </div>
+        <div className="grid min-w-0 grid-cols-2 gap-4 lg:grid-cols-1">
+          <Link to={departmentLink('Audio')} className="group relative isolate flex min-h-36 items-end justify-between gap-2 overflow-hidden rounded-[1.2rem] bg-[#393149] p-4 text-[#f9f7ff] sm:p-6">
+            <img src="/storefront-headphones.webp" alt="" width={1200} height={1050} className="absolute inset-0 -z-20 h-full w-full object-cover motion-safe:transition-transform motion-safe:group-hover:scale-105" />
+            <div className="absolute inset-0 -z-10 bg-gradient-to-t from-[#1d1631] via-[#1b14273b] to-transparent" />
+            <span className="text-lg font-bold tracking-tight sm:text-2xl">Shop audio</span><ArrowRight className="shrink-0" size={19} aria-hidden="true" />
+          </Link>
+          <Link to="/shop?trending=true" className="flex min-h-36 flex-col justify-between gap-5 rounded-[1.2rem] bg-[#d5c9ff] p-4 text-[#241844] transition-colors hover:bg-[#e6dcff] sm:p-6">
+            <span className="max-w-[9ch] text-xl font-bold leading-tight tracking-[-.05em] sm:text-3xl">Trending picks</span>
+            <span className="inline-flex items-center gap-2 text-sm font-bold">Explore <ArrowRight aria-hidden="true" size={16} /></span>
           </Link>
         </div>
       </section>
+
 
       {availableDepartments.length > 0 && (
         <section aria-labelledby="departments-title">

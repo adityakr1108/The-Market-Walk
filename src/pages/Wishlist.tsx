@@ -1,4 +1,4 @@
-
+import { EmptyState } from '@/components/EmptyState';
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ProductCard } from '@/components/ProductCard';
@@ -43,48 +43,23 @@ const Wishlist: React.FC = () => {
   };
 
   if (!user) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-16">
-        <div className="text-center">
-          <h1 className="text-3xl font-bold text-white mb-4">Please sign in</h1>
-          <p className="text-gray-400">You need to be logged in to view your wishlist.</p>
-        </div>
-      </div>
-    );
+    return <EmptyState icon={Heart} title="Sign in to view your wishlist" description="Sign in to continue to your account." action="Sign in" to="/sign-in" from="/wishlist" />;
   }
 
   if (wishlistProducts.length === 0) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-16">
-        <div className="text-center">
-          <div className="text-8xl mb-6">💫</div>
-          <h1 className="text-3xl font-bold text-white mb-4">Your wishlist is empty</h1>
-          <p className="text-gray-400 mb-8">
-            Save your favorite cosmic items to your wishlist and never lose track of them.
-          </p>
-          <Button asChild className="btn-primary">
-            <Link to="/shop">
-              <ShoppingBag className="w-4 h-4 mr-2" />
-              Discover Products
-            </Link>
-          </Button>
-        </div>
-      </div>
+      <EmptyState icon={Heart} title="Your wishlist is empty" description="Tap the heart on a product to save it for later." />
     );
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold text-white mb-2">
-          My <span className="text-gradient">Wishlist</span>
-        </h1>
-        <p className="text-gray-400">
-          {wishlistProducts.length} item{wishlistProducts.length !== 1 ? 's' : ''} saved for later
-        </p>
-      </div>
+    <div className="store-page">
+      <header className="store-title">
+        <h1>Wishlist</h1>
+        <p>Keep track of the products you’ve saved.</p>
+      </header>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-5">
         {wishlistProducts.map((product) => (
           <ProductCard
             key={product.id}

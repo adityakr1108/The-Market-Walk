@@ -1,4 +1,5 @@
-
+import { CatalogImage } from '@/components/CatalogImage';
+import { EmptyState } from '@/components/EmptyState';
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,7 @@ import { database, Product, Review } from '@/lib/database';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
 import { toast } from '@/hooks/use-toast';
-import { Star, Heart, Package, ArrowLeft, Plus, Minus, TrendingUp, Zap } from 'lucide-react';
+import { Star, Heart, Package, Plus, Minus, TrendingUp, ZoomIn } from 'lucide-react';
 
 const ProductDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -31,9 +32,11 @@ const ProductDetail: React.FC = () => {
     if (!id) return;
 
     const productData = database.getProductById(id);
+    setProduct(productData ?? null);
     if (productData) {
-      setProduct(productData);
       setSelectedImage(0);
+      setQuantity(1);
+      setIsImageZoomed(false);
 
       // Get reviews
       const productReviews = database.getReviewsByProductId(id);
@@ -46,27 +49,12 @@ const ProductDetail: React.FC = () => {
       setRelatedProducts(related);
 
       // Check wishlist status
-      if (user) {
-        const wishlist = database.getWishlist(user.id);
-        setIsInWishlist(wishlist.some(item => item.productId === id));
-      }
+      setIsInWishlist(Boolean(user && database.getWishlist(user.id).some(item => item.productId === id)));
     }
   }, [id, user]);
 
   if (!product) {
-    return (
-      <div className="max-w-7xl mx-auto px-4 py-8">
-        <div className="text-center">
-          <h1 className="text-2xl font-bold text-white mb-4">Product not found</h1>
-          <Link to="/shop">
-            <Button className="btn-primary">
-              <ArrowLeft className="w-4 h-4 mr-2" />
-              Back to Shop
-            </Button>
-          </Link>
-        </div>
-      </div>
-    );
+    return <EmptyState icon={Package} title="Product not found" description="This product may have been removed from the catalog." />;
   }
 
   const handleAddToCart = () => {
@@ -198,13 +186,13 @@ const ProductDetail: React.FC = () => {
   const availableImages = product.images.length > 0 ? product.images : [product.imageUrl];
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
+    <div className="store-page">
       {/* Breadcrumb */}
-      <nav className="mb-8">
-        <div className="flex items-center space-x-2 text-gray-400">
+      <nav className="mb-5" aria-label="Breadcrumb">
+        <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <Link to="/shop" className="hover:text-galaxy-gold">Shop</Link>
           <span>/</span>
-          <Link to={`/shop?category=${product.category}`} className="hover:text-galaxy-gold">
+          <Link to={'/shop?' + new URLSearchParams({ category: product.category })} className="hover:text-galaxy-gold">
             {product.category}
           </Link>
           <span>/</span>
@@ -212,33 +200,24 @@ const ProductDetail: React.FC = () => {
         </div>
       </nav>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 mb-16">
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-5 lg:gap-9 mb-12">
         {/* Product Images */}
-        <div className="space-y-4">
+        <div className="detail-gallery space-y-3">
           {/* Main Image */}
-          <div 
-            className="aspect-square overflow-hidden rounded-xl bg-galaxy-purple/20 cursor-zoom-in relative"
-            onClick={() => setIsImageZoomed(!isImageZoomed)}
-          >
-            <img
-              src={availableImages[selectedImage]}
-              alt={product.name}
-              className={`w-full h-full object-cover transition-transform duration-300 ${
-                isImageZoomed ? 'scale-150' : 'hover:scale-110'
-              }`}
-            />
-            <div className="absolute top-3 right-3 bg-galaxy-dark/50 rounded-full p-2">
-              <Zap className="w-4 h-4 text-white" />
-            </div>
-          </div>
-          
+          <button type="button" className="detail-image relative cursor-zoom-in" aria-label={isImageZoomed ? 'Zoom out' : 'Zoom in'} aria-pressed={isImageZoomed} onClick={() => setIsImageZoomed(!isImageZoomed)}>
+            <CatalogImage src={availableImages[selectedImage]} alt={product.name} loading="eager" className={isImageZoomed ? 'scale-150 motion-safe:transition-transform' : 'motion-safe:transition-transform'} />
+            <span className="absolute right-4 top-4 grid size-10 place-items-center rounded-full bg-[#18162f] text-white"><ZoomIn size={18} aria-hidden="true" /></span>
+          </button>
+
           {/* Thumbnail Images */}
           {availableImages.length > 1 && (
             <div className="flex space-x-4 overflow-x-auto pb-2">
               {availableImages.map((image, index) => (
                 <button
                   key={index}
-                  onClick={() => setSelectedImage(index)}
+                  onClick={() => { setSelectedImage(index); setIsImageZoomed(false); }}
+                  aria-label={`Show image ${index + 1}`}
+                  aria-pressed={selectedImage === index}
                   className={`flex-shrink-0 w-20 h-20 rounded-lg overflow-hidden border-2 transition-all ${
                     selectedImage === index
                       ? 'border-galaxy-gold shadow-lg scale-105'
@@ -257,12 +236,12 @@ const ProductDetail: React.FC = () => {
         </div>
 
         {/* Product Info */}
-        <div className="space-y-6">
+        <div className="detail-buy-panel space-y-6">
           <div>
-            <div className="flex items-start justify-between mb-4">
+            <div className="flex items-start justify-between gap-3 mb-4">
               <div>
                 <h1 className="text-3xl font-bold text-white mb-2">{product.name}</h1>
-                <div className="flex items-center space-x-4 flex-wrap">
+                <div className="flex flex-wrap items-center gap-2">
                   <div className="flex items-center space-x-1">
                     {renderStars(product.rating)}
                     <span className="text-gray-400 ml-2">
@@ -278,6 +257,8 @@ const ProductDetail: React.FC = () => {
               
               <button
                 onClick={handleWishlistToggle}
+                aria-label={isInWishlist ? "Remove from wishlist" : "Save to wishlist"}
+                aria-pressed={isInWishlist}
                 className="p-3 rounded-full bg-galaxy-purple/20 hover:bg-galaxy-purple/40 transition-colors"
               >
                 <Heart
@@ -294,19 +275,19 @@ const ProductDetail: React.FC = () => {
           </div>
 
           <div className="flex items-center space-x-4 flex-wrap">
-            <span className="text-4xl font-bold text-galaxy-gold">
+            <span className="text-4xl font-bold tracking-tight text-foreground">
               ${product.price.toFixed(2)}
             </span>
             
             {product.isTrending && (
-              <Badge className="bg-red-500 text-white font-semibold animate-pulse">
+              <Badge className="bg-red-500 text-white font-semibold">
                 <TrendingUp className="w-4 h-4 mr-1" />
                 Trending
               </Badge>
             )}
             
             {product.isPremiumExclusive && (
-              <Badge className="bg-galaxy-gold text-galaxy-dark font-semibold animate-glow">
+              <Badge className="bg-galaxy-gold text-galaxy-dark font-semibold">
                 <Star className="w-4 h-4 mr-1" />
                 Premium Exclusive
               </Badge>
@@ -344,6 +325,8 @@ const ProductDetail: React.FC = () => {
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-label="Decrease quantity"
+                  disabled={quantity <= 1}
                   onClick={() => setQuantity(Math.max(1, quantity - 1))}
                   className="bg-galaxy-purple/20 border-galaxy-purple-light/30 text-white hover:bg-galaxy-purple/40"
                 >
@@ -355,6 +338,7 @@ const ProductDetail: React.FC = () => {
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-label="Increase quantity"
                   onClick={() => setQuantity(Math.min(product.stock, quantity + 1))}
                   disabled={quantity >= product.stock}
                   className="bg-galaxy-purple/20 border-galaxy-purple-light/30 text-white hover:bg-galaxy-purple/40 disabled:opacity-50"
@@ -393,7 +377,7 @@ const ProductDetail: React.FC = () => {
 
       {/* Product Details Tabs */}
       <Tabs defaultValue="specifications" className="mb-16">
-        <TabsList className="grid w-full grid-cols-3 mb-8">
+        <TabsList className="detail-tabs grid h-auto w-full grid-cols-3 gap-1 mb-5">
           <TabsTrigger value="specifications">Specifications</TabsTrigger>
           <TabsTrigger value="reviews">Reviews ({reviews.length})</TabsTrigger>
           <TabsTrigger value="write-review">Write Review</TabsTrigger>
@@ -502,7 +486,7 @@ const ProductDetail: React.FC = () => {
           <h2 className="text-3xl font-bold text-white mb-8">
             Related <span className="text-gradient">Products</span>
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
             {relatedProducts.map(relatedProduct => (
               <ProductCard key={relatedProduct.id} product={relatedProduct} />
             ))}

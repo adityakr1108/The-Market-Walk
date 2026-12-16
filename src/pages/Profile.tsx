@@ -1,4 +1,4 @@
-
+import { EmptyState } from '@/components/EmptyState';
 import React, { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -19,14 +19,7 @@ const Profile: React.FC = () => {
   });
 
   if (!user) {
-    return (
-      <div className="max-w-4xl mx-auto px-4 py-16">
-        <div className="text-center">
-          <h1 className="text-3xl font-bold text-white mb-4">Please sign in</h1>
-          <p className="text-gray-400">You need to be logged in to view your profile.</p>
-        </div>
-      </div>
-    );
+    return <EmptyState icon={User} title="Sign in to view your profile" description="Sign in to continue to your account." action="Sign in" to="/sign-in" from="/profile" />;
   }
 
   const handleSaveProfile = async () => {
@@ -59,15 +52,11 @@ const Profile: React.FC = () => {
   };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="mb-8">
-        <h1 className="text-4xl font-bold text-white mb-2">
-          My <span className="text-gradient">Profile</span>
-        </h1>
-        <p className="text-gray-400">
-          Manage your account settings and preferences
-        </p>
-      </div>
+    <div className="store-page">
+      <header className="store-title">
+        <h1>Account</h1>
+        <p>Manage your personal details and membership.</p>
+      </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Profile Overview Card */}

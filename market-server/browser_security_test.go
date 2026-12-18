@@ -57,8 +57,12 @@ func TestStorefrontBrowserAndCheckoutGuards(t *testing.T) {
 	request("POST", register, credentials, "https://other.example", "", nil, 403)
 	request("POST", register, credentials, "", "same-site", nil, 403)
 	created := request("POST", register, credentials, public, "same-origin", nil, 201)
-	cookie := created.Result().Cookies()[0]
-	if !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode {
+	cookies := created.Result().Cookies()
+	if len(cookies) != 2 || cookies[1].Path != "/" || cookies[1].MaxAge >= 0 {
+		t.Fatal("registration did not clear the legacy root cookie")
+	}
+	cookie := cookies[0]
+	if cookie.Path != "/market-api" || !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode {
 		t.Fatal("insecure customer cookie attributes")
 	}
 
@@ -68,6 +72,18 @@ func TestStorefrontBrowserAndCheckoutGuards(t *testing.T) {
 	}
 	loginBody, _ := json.Marshal(map[string]string{"email": "test@example.test", "password": account.Password})
 	loggedIn := request("POST", "/market-api/customer/login", string(loginBody), public, "same-origin", cookie, 200)
+	var authenticated struct {
+		Customer Customer
+	}
+	if err := json.Unmarshal(loggedIn.Body.Bytes(), &authenticated); err != nil {
+		t.Fatal(err)
+	}
+	if authenticated.Customer.ID == "" || authenticated.Customer.Email != "test@example.test" {
+		t.Fatal("login did not return the validated customer")
+	}
+	if strings.Contains(loggedIn.Body.String(), account.Password) || loggedIn.Header().Get("Cache-Control") != "no-store" {
+		t.Fatal("login response must omit credentials and prevent caching")
+	}
 	next := loggedIn.Result().Cookies()[0]
 	if next.Value == cookie.Value {
 		t.Fatal("session was not rotated")

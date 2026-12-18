@@ -20,11 +20,12 @@ import (
 )
 
 type app struct {
-	store         *StoreDB
-	operator      string
-	dist          string
-	publicOrigin  *url.URL
-	secureCookies bool
+	store             *StoreDB
+	operator          string
+	dist              string
+	publicOrigin      *url.URL
+	secureCookies     bool
+	sendRecoveryEmail recoveryMailer
 }
 
 func jsonResponse(w http.ResponseWriter, status int, data any) {
@@ -340,7 +341,7 @@ func main() {
 	}
 	defer store.db.Close()
 	server := &http.Server{Addr: net.JoinHostPort(env("HOST", "127.0.0.1"), env("PORT", "4070")),
-		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1"}.handler(),
+		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: resendRecoveryMailer(os.Getenv("MARKET_RESEND_API_KEY"), os.Getenv("MARKET_RECOVERY_FROM"))}.handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 45 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

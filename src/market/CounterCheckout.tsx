@@ -31,7 +31,7 @@ export default function CounterCheckout({ onDisplay, onClose }: {
   onDisplay: (state?: TillDisplay) => void;
   onClose: () => void;
 }) {
-  const { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout, refreshQuote, confirmSignIn } = useCheckout();
+  const { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout, refreshQuote } = useCheckout();
   const [scan, setScan] = useState<Scan>();
   const [muted, setMuted] = useState(false);
   const audio = useRef<AudioContext>();
@@ -167,7 +167,7 @@ export default function CounterCheckout({ onDisplay, onClose }: {
           {!finished && <div className="till-total"><span>Running total</span><strong>{money(job.total,job.quote.currency,'en-IN')}</strong></div>}
         </>}
         {account.isPending ? <p role="status">Checking your account…</p> :
-          !account.data && <CustomerAccess onDone={confirmSignIn} />}
+          !account.data && <CustomerAccess />}
         {account.error && <p role="alert">{account.error.message}</p>}
         {invalidStock && <p className="market-error" role="alert">The basket exceeds available stock. Remove the affected item before scanning.</p>}
         {problem && <p className="market-error" role="alert">{problem} <button type="button" className="market-back" onClick={() => { setScan(undefined); refreshQuote(); }}>Refresh bill</button></p>}

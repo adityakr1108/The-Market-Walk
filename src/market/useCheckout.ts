@@ -56,7 +56,10 @@ export function useCheckout() {
     } catch (reason) {
       if (reason instanceof MarketRequestError && [401, 403, 404, 409].includes(reason.status)) setQuote(undefined);
       setProblem(reason instanceof Error ? reason.message : 'Checkout failed.');
-      void client.invalidateQueries({ queryKey: customerKey });
+      if (reason instanceof MarketRequestError && reason.status === 401
+        && client.getQueryData(customerKey) === customer) {
+        client.setQueryData(customerKey, null);
+      }
       void client.invalidateQueries({ queryKey: ['market-store'] });
     } finally {
       placing.current = false;
@@ -65,6 +68,5 @@ export function useCheckout() {
   }
 
   return { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout,
-    refreshQuote: () => setRevision(value => value + 1),
-    confirmSignIn: () => void client.invalidateQueries({ queryKey: customerKey }) };
+    refreshQuote: () => setRevision(value => value + 1) };
 }

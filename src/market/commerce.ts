@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { skipToken, useQuery } from '@tanstack/react-query';
 import type { Product } from '@/lib/database';
 import { marketRequest } from './marketTypes';
 import type { MarketProduct, MarketStore } from './marketTypes';
@@ -8,13 +8,9 @@ export interface Customer { id: string; name: string; email: string; mobile: str
 export const customerKey = ['market-customer'];
 export const useCustomer = () => useQuery({
   queryKey: customerKey,
-  refetchOnWindowFocus: false,
-  queryFn: async (): Promise<Customer | null> => {
-    const response = await fetch('/market-api/customer');
-    if (response.status === 401) return null;
-    if (!response.ok) throw new Error('Could not check your account.');
-    return response.json();
-  },
+  // Sign-in writes the verified customer here. Opening a page never restores it over the network.
+  initialData: null as Customer | null,
+  queryFn: skipToken,
 });
 export const useCatalog = () => useQuery({ queryKey: ['market-store'], queryFn: () => marketRequest<MarketStore>('store') });
 export const jsonBody = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

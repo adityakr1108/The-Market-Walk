@@ -28,6 +28,10 @@ type Customer struct {
 }
 
 const sessionCookie = "market_customer"
+const customerAPIPath = "/market-api"
+
+const customerFields = `c.id,c.name,c.email,c.mobile,c.premium,
+ (SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=c.id ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL)`
 const premiumPrice = 9900
 
 var indiaMobile = regexp.MustCompile(`^(\+91)?[6-9][0-9]{9}$`)
@@ -39,9 +43,7 @@ func (a app) customer(r *http.Request) (Customer, error) {
 		return c, problem(401, "Sign in to continue.")
 	}
 	key := sha256.Sum256([]byte(cookie.Value))
-	err = a.store.db.QueryRowContext(r.Context(), `SELECT c.id,c.name,c.email,c.mobile,c.premium,
- (SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=c.id ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL)
- FROM customers c JOIN customer_sessions s ON s.customer_id=c.id WHERE s.hash=$1 AND s.expires>$2`, key[:], time.Now().Unix()).Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders)
+	err = a.store.db.QueryRowContext(r.Context(), `SELECT `+customerFields+` FROM customers c JOIN customer_sessions s ON s.customer_id=c.id WHERE s.hash=$1 AND s.expires>$2`, key[:], time.Now().Unix()).Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = problem(401, "Sign in to continue.")
 	}
@@ -49,7 +51,11 @@ func (a app) customer(r *http.Request) (Customer, error) {
 }
 
 func (a app) setCustomerCookie(w http.ResponseWriter, r *http.Request, value string, maxAge int) {
-	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: value, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: a.secureRequest(r), MaxAge: maxAge})
+	cookie := http.Cookie{Name: sessionCookie, Value: value, Path: customerAPIPath, HttpOnly: true, SameSite: http.SameSiteStrictMode, Secure: a.secureRequest(r), MaxAge: maxAge}
+	http.SetCookie(w, &cookie)
+	// Remove the old root-scoped cookie after sign-in or logout.
+	cookie.Path, cookie.Value, cookie.MaxAge = "/", "", -1
+	http.SetCookie(w, &cookie)
 }
 
 const sessionDuration = 7 * 24 * 60 * 60
@@ -123,6 +129,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 		limits[host] = entry
 		return false
 	}
+	a.addRecoveryRoutes(mux, limited)
 	mux.HandleFunc("POST /market-api/customer/register", func(w http.ResponseWriter, r *http.Request) {
 		if limited(w, r) {
 			return
@@ -194,14 +201,15 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 			apiError(w, problem(401, "Email or password is incorrect."))
 			return
 		}
-		var id string
+		var c Customer
 		salt, hash := make([]byte, 16), make([]byte, 32)
-		err := a.store.db.QueryRowContext(r.Context(), "SELECT id,salt,password_hash FROM customers WHERE email=$1", strings.ToLower(strings.TrimSpace(in.Email))).Scan(&id, &salt, &hash)
+		err := a.store.db.QueryRowContext(r.Context(), "SELECT "+customerFields+",c.salt,c.password_hash FROM customers c WHERE c.email=$1", strings.ToLower(strings.TrimSpace(in.Email))).
+			Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders, &salt, &hash)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			apiError(w, err)
 			return
 		}
-		if subtle.ConstantTimeCompare(passwordHash(in.Password, salt), hash) != 1 || id == "" {
+		if subtle.ConstantTimeCompare(passwordHash(in.Password, salt), hash) != 1 || c.ID == "" {
 			apiError(w, problem(401, "Email or password is incorrect."))
 			return
 		}
@@ -212,7 +220,17 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 		}
 		defer tx.Rollback()
 		previous, _ := r.Cookie(sessionCookie)
-		session, err := rotateSession(r.Context(), tx, id, previous)
+		// Serialize with a password reset and reject a password verified before the reset.
+		var currentID string
+		err = tx.QueryRowContext(r.Context(), "UPDATE customers SET password_hash=password_hash WHERE id=$1 AND password_hash=$2 RETURNING id", c.ID, hash).Scan(&currentID)
+		if errors.Is(err, sql.ErrNoRows) {
+			err = problem(401, "Email or password is incorrect.")
+		}
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		session, err := rotateSession(r.Context(), tx, currentID, previous)
 		if err == nil {
 			err = tx.Commit()
 		}
@@ -221,7 +239,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 			return
 		}
 		a.setCustomerCookie(w, r, session, sessionDuration)
-		jsonResponse(w, 200, map[string]bool{"signedIn": true})
+		jsonResponse(w, 200, map[string]any{"signedIn": true, "customer": c})
 	})
 	mux.HandleFunc("GET /market-api/customer", func(w http.ResponseWriter, r *http.Request) {
 		c, err := a.customer(r)

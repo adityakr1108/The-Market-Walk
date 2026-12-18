@@ -9,7 +9,7 @@ import { useCheckout } from './useCheckout';
 export default function Checkout() {
   const [params] = useSearchParams();
   const fromMall = params.get('from') === 'mall';
-  const { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout, refreshQuote, confirmSignIn } = useCheckout();
+  const { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout, refreshQuote } = useCheckout();
   const customer = account.data;
 
   return <div className="store-page">
@@ -55,7 +55,7 @@ export default function Checkout() {
       <Card className="galaxy-card self-start lg:sticky lg:top-24">
         <CardHeader><CardTitle>Order summary</CardTitle></CardHeader>
         <CardContent className="space-y-4">
-          {units.length > 0 && !account.isPending && !customer && <CustomerAccess onDone={confirmSignIn} />}
+          {units.length > 0 && !account.isPending && !customer && <CustomerAccess />}
           {customer && <p className="text-sm">{customer.name} · {customer.email}</p>}
           <div className="rounded-lg border p-3"><strong>Pickup location</strong><p className="text-sm text-muted-foreground">The Market Walk billing counter</p></div>
           <div className="flex justify-between border-t pt-3"><span>Subtotal</span><span>{current ? rupees.format(current.total/100) : '—'}</span></div>

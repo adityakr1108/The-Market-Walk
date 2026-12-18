@@ -30,8 +30,12 @@ Use the repository root and the branch containing these changes. Create a **Web 
 | `MARKET_PUBLIC_ORIGIN` | Your exact public **frontend** origin, such as `https://your-project.pages.dev`, with no trailing slash |
 | `MARKET_OPERATOR_TOKEN` | A new, random operator secret |
 | `DATABASE_URL` | The Supabase session pooler URL with `sslmode=verify-full&sslrootcert=/etc/secrets/supabase-ca.crt` |
+| `MARKET_RESEND_API_KEY` | Resend sending API key for customer password recovery. Store it as a Render secret. |
+| `MARKET_RECOVERY_FROM` | A sender on a verified Resend domain, for example `The Market Walk <accounts@your-domain.example>` |
 
 Upload the downloaded Supabase CA as a Render secret file named `supabase-ca.crt`. Let Render supply `PORT`. PostgreSQL and uploaded photos persist in Supabase, so the Render service uses no persistent disk. [Render environment variables and secret files](https://render.com/docs/configure-environment-variables)
+
+Password recovery sends a single-use link that expires after 30 minutes. Configure both email variables with the HTTPS `MARKET_PUBLIC_ORIGIN` and verify your sending domain before testing with a customer inbox. [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction)
 
 ## 3. Create the Cloudflare Pages frontend
 
@@ -42,4 +46,4 @@ Upload the downloaded Supabase CA as a Render secret file named `supabase-ca.crt
 
 ## 4. Verify checkout
 
-Open `/market-api/health` on the Pages URL and check for `{"status":"ok"}`. Open the mall at `/` and the classic shop at `/store`. Add an item, sign in, and place a test order. Refresh and verify the order appears under the customer account. Staff can confirm payment from the operator panel. The checkout remains a pay-at-counter flow.
+Open `/market-api/health` on the Pages URL and check for `{"status":"ok"}`. Open the mall at `/` and the classic shop at `/store`. Add an item, sign in, and place a test order. Reload the page, sign in again, and verify the order appears under the customer account. Opening or refreshing the storefront makes no customer-account lookup. Staff can confirm payment from the operator panel. The checkout remains a pay-at-counter flow.

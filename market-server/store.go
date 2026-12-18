@@ -165,6 +165,7 @@ func (s *StoreDB) migrate(seedCatalog bool) error {
 	CREATE TABLE IF NOT EXISTS order_items (order_id TEXT NOT NULL REFERENCES orders(id), product_id TEXT NOT NULL REFERENCES products(id), name TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity>0), unit_price INTEGER NOT NULL CHECK(unit_price>=0), PRIMARY KEY(order_id,product_id));
 	CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, mobile TEXT NOT NULL, salt BYTEA NOT NULL, password_hash BYTEA NOT NULL, premium INTEGER NOT NULL DEFAULT 0);
 	CREATE TABLE IF NOT EXISTS customer_sessions (hash BYTEA PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), expires BIGINT NOT NULL);
+	CREATE TABLE IF NOT EXISTS customer_password_resets (customer_id TEXT PRIMARY KEY REFERENCES customers(id) ON DELETE CASCADE, token_hash BYTEA NOT NULL UNIQUE, expires BIGINT NOT NULL, retry_at BIGINT NOT NULL);
 	CREATE TABLE IF NOT EXISTS memberships (customer_id TEXT PRIMARY KEY REFERENCES customers(id), reference TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, paid_at TEXT);
 	CREATE TABLE IF NOT EXISTS product_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BYTEA NOT NULL);
 	CREATE TABLE IF NOT EXISTS market_counters (name TEXT PRIMARY KEY, value BIGINT NOT NULL);

@@ -1,25 +1,30 @@
 import { Link, useSearchParams } from 'react-router-dom';
+import { useState } from 'react';
 import { Minus, Plus, Printer, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { CustomerAccess } from './CustomerAccess';
 import { rupees, setQuantity } from './commerce';
 import { useCheckout } from './useCheckout';
+import { DeliveryDetails, FulfillmentFields, needsFulfillmentUpdate, pickupDraft, PriceBreakdown } from './FulfillmentFields';
 
 export default function Checkout() {
   const [params] = useSearchParams();
   const fromMall = params.get('from') === 'mall';
-  const { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout, refreshQuote } = useCheckout();
+  const { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout, refreshQuote, fulfillment, applyFulfillment } = useCheckout();
+  const [draft,setDraft] = useState(pickupDraft);
+  const needsUpdate = needsFulfillmentUpdate(draft,fulfillment);
   const customer = account.data;
 
   return <div className="store-page">
-    <header className="store-title"><h1>{receipt ? 'Order receipt' : 'Cart'}</h1><p>{receipt ? 'Pay at the counter using your receipt number.' : 'Review your items and sign in to complete billing.'}</p></header>
+    <header className="store-title"><h1>{receipt ? 'Order receipt' : 'Cart'}</h1><p>{receipt ? receipt.method === 'cod' ? 'Pay when your order arrives.' : 'Pay at the counter using your receipt number.' : 'Review your items and sign in to complete billing.'}</p></header>
     {receipt ? <Card className="galaxy-card max-w-2xl market-checkout-receipt">
       <CardHeader><CardTitle>{receipt.number}</CardTitle></CardHeader>
       <CardContent className="space-y-4">
-        <p>{customer?.name} · Payment due at counter</p>
+        <p>{customer?.name} · {receipt.method === 'cod' ? 'Cash on delivery' : 'Payment due at counter'}</p>
+        <DeliveryDetails order={receipt} />
         {receipt.items.map(line => <div key={line.productId} className="flex justify-between gap-3 border-b pb-2"><span>{line.quantity} × {line.name}</span><strong>{rupees.format(line.unitPrice * line.quantity / 100)}</strong></div>)}
-        <div className="flex justify-between"><strong>Total</strong><strong>{rupees.format(receipt.total / 100)}</strong></div>
+        <PriceBreakdown order={receipt} />
         <Button className="market-receipt-print" onClick={() => window.print()}><Printer size={16} /> Print receipt</Button>
         <Link className="ml-4 underline" to={fromMall ? '/' : '/shop'}>Continue shopping</Link>
       </CardContent>
@@ -57,13 +62,11 @@ export default function Checkout() {
         <CardContent className="space-y-4">
           {units.length > 0 && !account.isPending && !customer && <CustomerAccess />}
           {customer && <p className="text-sm">{customer.name} · {customer.email}</p>}
-          <div className="rounded-lg border p-3"><strong>Pickup location</strong><p className="text-sm text-muted-foreground">The Market Walk billing counter</p></div>
-          <div className="flex justify-between border-t pt-3"><span>Subtotal</span><span>{current ? rupees.format(current.total/100) : '—'}</span></div>
-          <div className="flex justify-between"><span>Pickup</span><span>Free</span></div>
-          <div className="flex justify-between border-t pt-3 font-semibold"><span>Total</span><span>{current ? rupees.format(current.total/100) : '—'}</span></div>
+          {units.length > 0 && <FulfillmentFields draft={draft} onChange={setDraft} apply={applyFulfillment} busy={busy} changed={needsUpdate} />}
+          <PriceBreakdown order={needsUpdate ? undefined : current} />
           {problem && <div className="space-y-2"><p className="text-sm text-destructive" role="alert">{problem}</p>
             <Button type="button" variant="outline" disabled={busy} onClick={refreshQuote}>Refresh prices</Button></div>}
-          <Button className="w-full" disabled={!customer || !current || busy || !!missing?.length || lineItems.some(line=>line.quantity>line.product.stock)} onClick={()=>void checkout()}>{busy ? 'Saving…' : 'Place order · pay at counter'}</Button>
+          <Button className="w-full" disabled={!customer || !current || needsUpdate || busy || !!missing?.length || lineItems.some(line=>line.quantity>line.product.stock)} onClick={()=>void checkout()}>{busy ? 'Saving…' : fulfillment.pin ? 'Place order · cash on delivery' : 'Place order · pay at counter'}</Button>
         </CardContent>
       </Card>
     </div>}

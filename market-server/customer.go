@@ -379,7 +379,7 @@ func (a app) confirmPayment(w http.ResponseWriter, r *http.Request, subscription
 			return
 		}
 	}
-	query := "UPDATE orders SET paid_at=COALESCE(paid_at,$1) WHERE id=$2 AND customer_id IS NOT NULL RETURNING customer_id"
+	query := "UPDATE orders SET paid_at=COALESCE(paid_at,$1) WHERE id=$2 AND customer_id IS NOT NULL AND (method<>'cod' OR delivery_status IN ('out_for_delivery','delivered')) RETURNING customer_id"
 	if subscription {
 		query = "UPDATE memberships SET paid_at=COALESCE(paid_at,$1) WHERE reference=$2 RETURNING customer_id"
 	}

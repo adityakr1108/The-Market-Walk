@@ -66,10 +66,12 @@ func importSQLite(path string, destination *sql.DB) error {
 		{"rooms", "id,label,subtitle,color,x,z,visual,position"},
 		{"products", "id,name,description,category,brand,image,price,stock,room_id,archived,catalog_edited"},
 		{"customers", "id,name,email,mobile,salt,password_hash,premium"},
-		{"orders", "id,checkout_key,basket,total,created_at,currency,receipt_no,method,tendered,cash_change,customer_id,paid_at,order_seq"},
+		{"orders", "id,checkout_key,basket,total,created_at,currency,receipt_no,method,tendered,cash_change,customer_id,paid_at,order_seq,order_pricing,delivery_status"},
 		{"order_items", "order_id,product_id,name,quantity,unit_price"},
 		{"memberships", "customer_id,reference,amount,paid_at"},
 		{"product_photos", "id,mime,data"},
+		{"delivery_zones", "prefix,fee,days,active"},
+		{"market_coupons", "code,kind,value,minimum,active"},
 	}
 	for _, table := range tables {
 		var exists bool
@@ -82,16 +84,31 @@ func importSQLite(path string, destination *sql.DB) error {
 	}
 	for _, table := range tables {
 		fields := table.fields
-		if table.name == "orders" {
+		if table.name == "delivery_zones" || table.name == "market_coupons" {
 			var present bool
-			if err := snapshot.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info('orders') WHERE name='order_seq')").Scan(&present); err != nil {
+			if err := snapshot.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=$1)", table.name).Scan(&present); err != nil {
 				return err
 			}
-			seq := "rowid"
-			if present {
-				seq = "COALESCE(order_seq,rowid)"
+			if !present {
+				continue
 			}
-			fields = strings.TrimSuffix(fields, "order_seq") + seq
+		}
+		if table.name == "orders" {
+			for _, column := range []struct{ name, present, missing string }{
+				{"order_seq", "COALESCE(order_seq,rowid)", "rowid"},
+				{"order_pricing", "order_pricing", "'{}'"},
+				{"delivery_status", "delivery_status", "''"},
+			} {
+				var present bool
+				if err := snapshot.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info('orders') WHERE name=$1)", column.name).Scan(&present); err != nil {
+					return err
+				}
+				expr := column.missing
+				if present {
+					expr = column.present
+				}
+				fields = strings.Replace(fields, column.name, expr, 1)
+			}
 		}
 		if err := copyTable(ctx, snapshot, tx, table.name, fields, table.fields); err != nil {
 			return err

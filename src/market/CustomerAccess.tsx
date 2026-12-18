@@ -9,6 +9,7 @@ import { customerKey, jsonBody, rupees, useCustomer } from './commerce';
 import { MarketRequestError, marketRequest } from './marketTypes';
 import type { Customer } from './commerce';
 import type { Receipt } from './marketTypes';
+import { DeliveryDetails } from './FulfillmentFields';
 
 export function CustomerAccess({ create = true }: { create?: boolean }) {
   const client = useQueryClient();
@@ -172,7 +173,8 @@ export function Account({ registration = false }: { registration?: boolean }) {
         {orders.error && <p role="alert">{orders.error.message}</p>}
         {orders.data?.length === 0 && <p>No orders yet.</p>}
         {orders.data?.map(order => <details key={order.id} className="rounded-lg border p-3">
-          <summary>{order.number} · {rupees.format(order.total / 100)} · {order.paidAt ? 'Paid' : 'Payment due'}</summary>
+          <summary>{order.number} · {rupees.format(order.total / 100)} · {order.paidAt ? 'Paid' : order.method === 'cod' ? 'Cash on delivery' : 'Payment due'}</summary>
+          <DeliveryDetails order={order} />
           <ul className="mt-2">{order.items.map(line => <li key={line.productId}>{line.quantity} × {line.name}</li>)}</ul>
         </details>)}
       </CardContent></Card>

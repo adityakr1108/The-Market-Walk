@@ -1,16 +1,21 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, CreditCard, LockKeyhole, Package, ReceiptText, Search } from 'lucide-react';
-import { marketRequest, money } from './marketTypes';
+import { ArrowUpRight, CreditCard, LockKeyhole, Package, ReceiptText, Search, Truck } from 'lucide-react';
+import { marketRequest, MarketRequestError, money } from './marketTypes';
 import type { MarketProduct, MarketStore, Receipt } from './marketTypes';
+import { deliveryLabels } from './marketTypes';
+import FulfillmentAdmin from './FulfillmentAdmin';
+import type { FulfillmentSettings } from './FulfillmentAdmin';
+import { DeliveryDetails, PriceBreakdown } from './FulfillmentFields';
 import './market.css';
 import './operator.css';
 
 const emptyProduct = { id: '', name: '', description: '', brand: '', image: '', roomId: '', price: 0, stock: 0, category: '' };
+const nextDelivery = { pending:'packed', packed:'out_for_delivery', out_for_delivery:'delivered', delivered:undefined } as const;
 
 export default function MarketOperator() {
-  const [token, setToken] = useState('');
+  const [checkingSession, setCheckingSession] = useState(true);
   const [store, setStore] = useState<MarketStore>();
   const [archived, setArchived] = useState<MarketProduct[]>([]);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
@@ -20,26 +25,47 @@ export default function MarketOperator() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pendingDelete, setPendingDelete] = useState('');
-  const [section, setSection] = useState<'catalog' | 'receipts' | 'premium'>('catalog');
+  const [section, setSection] = useState<'catalog' | 'receipts' | 'premium' | 'fulfillment'>('catalog');
+  const [settings, setSettings] = useState<FulfillmentSettings>({zones:[],coupons:[]});
   const [search, setSearch] = useState('');
   const [department, setDepartment] = useState('');
-  const headers = { Authorization: 'Bearer ' + token.trim() };
   const matchingProducts = store?.products.filter(product =>
     (!department || product.roomId === department) &&
     [product.name,product.brand,product.category].some(value => value.toLowerCase().includes(search.trim().toLowerCase()))) ?? [];
   const due = receipts.filter(order => order.customerOrder && !order.paidAt).length;
 
-  async function refresh() {
-    const [catalog, deleted, sales, requests] = await Promise.all([
-      marketRequest<MarketStore>('store'),
-      marketRequest<MarketProduct[]>('operator/products/archived', { headers }),
-      marketRequest<Receipt[]>('operator/orders', { headers }),
-      marketRequest<typeof memberships>('operator/memberships', { headers }),
+  const refresh = useCallback(async (signal?: AbortSignal) => {
+    const [catalog, deleted, sales, requests, fulfillment] = await Promise.all([
+      marketRequest<MarketStore>('store', { signal }),
+      marketRequest<MarketProduct[]>('operator/products/archived', { signal }),
+      marketRequest<Receipt[]>('operator/orders', { signal }),
+      marketRequest<typeof memberships>('operator/memberships', { signal }),
+      marketRequest<FulfillmentSettings>('operator/fulfillment', { signal }),
     ]);
+    if (signal?.aborted) return;
     setStore(catalog);
     setArchived(deleted);
     setReceipts(sales);
     setMemberships(requests);
+    setSettings(fulfillment);
+  }, []);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    marketRequest('operator/session', { signal: abort.signal })
+      .then(() => refresh(abort.signal))
+      .catch(reason => {
+        if (!abort.signal.aborted && !(reason instanceof MarketRequestError && reason.status === 401)) {
+          setError(reason instanceof Error ? reason.message : 'Could not check the staff session.');
+        }
+      })
+      .finally(() => { if (!abort.signal.aborted) setCheckingSession(false); });
+    return () => abort.abort();
+  }, [refresh]);
+
+  function clearConsole() {
+    setStore(undefined); setArchived([]); setReceipts([]); setEditing(undefined); setPendingDelete('');
+    setMemberships([]); setSettings({ zones: [], coupons: [] }); setSection('catalog'); setSearch(''); setDepartment('');
   }
 
   async function run(action: () => Promise<void>) {
@@ -47,8 +73,25 @@ export default function MarketOperator() {
     setError('');
     setNotice('');
     try { await action(); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'The operation could not be completed.'); }
+    catch (reason) {
+      if (reason instanceof MarketRequestError && reason.status === 401) clearConsole();
+      setError(reason instanceof Error ? reason.message : 'The operation could not be completed.');
+    }
     finally { setBusy(false); }
+  }
+
+  function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    void run(async () => {
+      await marketRequest('operator/session', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: values.get('username'), password: values.get('password') }),
+      });
+      form.reset();
+      await refresh();
+    });
   }
 
   function save(event: FormEvent<HTMLFormElement>) {
@@ -70,12 +113,12 @@ export default function MarketOperator() {
       if (photo instanceof File && photo.size) {
         const upload = new FormData();
         upload.append('photo',photo);
-        const result = await marketRequest<{image:string}>('operator/photos', {method:'POST',headers,body:upload});
+        const result = await marketRequest<{image:string}>('operator/photos', {method:'POST',body:upload});
         body.image = result.image;
       }
       const product = await marketRequest<MarketProduct>(id ? 'operator/products/' + id : 'operator/products', {
         method: id ? 'PUT' : 'POST',
-        headers: { ...headers, 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
       setEditing(undefined);
@@ -87,7 +130,7 @@ export default function MarketOperator() {
   function confirmPayment(path: string) {
     if (!window.confirm('Confirm only after receiving the full payment. Mark it as paid?')) return;
     void run(async () => {
-      await marketRequest('operator/' + path + '/paid', {method:'POST',headers});
+      await marketRequest('operator/' + path + '/paid', {method:'POST'});
       await refresh();
       setNotice('Payment confirmed.');
     });
@@ -96,7 +139,7 @@ export default function MarketOperator() {
   function archive(product: MarketProduct, restore = false) {
     void run(async () => {
       await marketRequest('operator/products/' + product.id + (restore ? '/restore' : ''), {
-        method: restore ? 'POST' : 'DELETE', headers,
+        method: restore ? 'POST' : 'DELETE',
       });
       setPendingDelete('');
       if (editing?.id === product.id) setEditing(undefined);
@@ -111,28 +154,30 @@ export default function MarketOperator() {
         <Link to="/store" className="operator-brand"><Package size={21} /><b>The Market Walk</b></Link>
         <div className="operator-actions">
         <Link to="/store">View storefront <ArrowUpRight size={15} /></Link>
-        {store && <button type="button" className="market-basket-button" disabled={busy} onClick={() => {
-          setToken(''); setStore(undefined); setArchived([]); setReceipts([]); setEditing(undefined); setPendingDelete(''); setError(''); setNotice('');
-          setMemberships([]); setSection('catalog'); setSearch(''); setDepartment('');
-        }}>Lock console</button>}
+        {store && <button type="button" className="market-basket-button" disabled={busy} onClick={() => void run(async () => {
+          await marketRequest('operator/session', { method: 'DELETE' });
+          clearConsole();
+        })}>Sign out</button>}
         </div>
       </header>
       <div className={store ? 'operator-workspace' : 'operator-login'}>
         {store && <nav aria-label="Admin sections" className="operator-nav">
           <button type="button" aria-pressed={section === 'catalog'} onClick={() => setSection('catalog')}><Package size={18} /> Catalog</button>
           <button type="button" aria-pressed={section === 'receipts'} onClick={() => setSection('receipts')}><ReceiptText size={18} /> Orders</button>
+          <button type="button" aria-pressed={section === 'fulfillment'} onClick={() => setSection('fulfillment')}><Truck size={18} /> Delivery &amp; discounts</button>
           <button type="button" aria-pressed={section === 'premium'} onClick={() => setSection('premium')}><CreditCard size={18} /> Premium</button>
         </nav>}
         <div className="operator-content">
-          <div className="operator-title">{!store && <LockKeyhole size={25} />}<h1>{store ? {catalog:'Product catalog',receipts:'Orders and receipts',premium:'Premium payments'}[section] : 'Staff sign-in'}</h1>
+          <div className="operator-title">{!store && <LockKeyhole size={25} />}<h1>{store ? {catalog:'Product catalog',receipts:'Orders and receipts',premium:'Premium payments',fulfillment:'Delivery and discounts'}[section] : 'Staff sign-in'}</h1>
             {store && <button className="market-basket-button" type="button" disabled={busy} onClick={() => void run(refresh)}>Refresh</button>}
           </div>
           {error && <p role="alert" className="market-error">{error}</p>}
           {notice && <p role="status">{notice}</p>}
-          {!store ? (
-            <form onSubmit={event => { event.preventDefault(); void run(refresh); }} className="market-admin-form max-w-sm">
-              <label>Operator token<input type="password" value={token} onChange={event => setToken(event.target.value)} autoComplete="current-password" required /></label>
-              <button type="submit" className="market-primary" disabled={busy}>{busy ? 'Opening…' : 'Open console'}</button>
+          {checkingSession ? <p role="status">Checking staff session…</p> : !store ? (
+            <form onSubmit={signIn} className="market-admin-form max-w-sm">
+              <label>Username<input name="username" autoComplete="username" maxLength={120} required /></label>
+              <label>Password<input name="password" type="password" autoComplete="current-password" maxLength={512} required /></label>
+              <button type="submit" className="market-primary" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
             </form>
           ) : (
             <>
@@ -196,20 +241,33 @@ export default function MarketOperator() {
                   </div>)}
                 </details>}
               </section>}
+              {section === 'fulfillment' && <FulfillmentAdmin settings={settings} busy={busy} run={run} refresh={refresh} />}
               {section === 'receipts' && <section className="operator-card">
                 <div className="market-admin-actions mb-3 items-center justify-between">
                   <h2 className="font-semibold">Recent receipts</h2>
                 </div>
                 <div className="market-item-list">
                   {!receipts.length && <p className="market-empty">No receipts yet.</p>}
-                  {receipts.map(order => <details className="market-empty" key={order.id}>
+                  {receipts.map(order => {
+                    const status = order.deliveryStatus && nextDelivery[order.deliveryStatus];
+                    return <details className="market-empty" key={order.id}>
                     <summary>{order.number || order.id.slice(0, 8).toUpperCase()} · {money(order.total, order.currency, store.locale)}</summary>
                     <time dateTime={order.createdAt}>{new Date(order.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</time>
                     {order.method === 'cash' && <p>Cash {money(order.tendered, order.currency, store.locale)} · Change {money(order.change, order.currency, store.locale)}</p>}
                     {order.method === 'counter' && <p>{order.paidAt ? 'Paid' : 'Payment due at counter'}</p>}
+                    {order.method === 'cod' && <p>{order.paidAt ? 'Paid' : 'Cash on delivery'}</p>}
+                    <DeliveryDetails order={order} />
                     <ul className="mt-2">{order.items.map(line => <li key={line.productId}>{line.quantity} × {line.name} · {money(line.unitPrice, order.currency, store.locale)} each</li>)}</ul>
-                    {order.customerOrder && !order.paidAt && <button type="button" className="market-basket-button mt-2" disabled={busy} onClick={() => confirmPayment('orders/' + order.id)}>Confirm payment</button>}
-                  </details>)}
+                    <PriceBreakdown order={order} />
+                    <div className="market-admin-actions mt-2">
+                      {order.customerOrder && !order.paidAt && (order.method !== 'cod' || order.deliveryStatus === 'out_for_delivery') && <button type="button" className="market-basket-button" disabled={busy} onClick={() => confirmPayment('orders/' + order.id)}>Confirm payment</button>}
+                      {status && <button type="button" className="market-basket-button" disabled={busy || (status==='delivered' && !order.paidAt)} onClick={() => void run(async () => {
+                        await marketRequest('operator/orders/'+order.id+'/delivery',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
+                        await refresh();
+                      })}>Mark {deliveryLabels[status].toLowerCase()}</button>}
+                    </div>
+                  </details>;
+                  })}
                 </div>
               </section>}
               {section === 'premium' && <section className="operator-card">

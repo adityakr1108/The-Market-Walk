@@ -131,4 +131,5 @@ func TestPostgresImportAndCheckout(t *testing.T) {
 	if err := json.Unmarshal(c.Body.Bytes(), &customer); err != nil || !customer.Premium {
 		t.Fatal("two paid PostgreSQL orders did not unlock Premium")
 	}
+	exerciseDelivery(t, dest)
 }

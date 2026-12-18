@@ -16,6 +16,7 @@ export default function AdminSidebar() {
         Galaxy Admin
       </Link>
       <nav aria-label="Admin navigation" className="admin-nav-links">
+        <Link to="/market-operator"><Package size={17} aria-hidden="true" /> 3D market operations</Link>
         {sections.map(({ name, path, icon: Icon }) => (
           <NavLink key={path} to={path} end={path === '/admin'}>
             <Icon size={17} aria-hidden="true" /> {name}

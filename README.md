@@ -134,7 +134,7 @@ The app uses a custom cosmic-themed design system built on Tailwind CSS:
 --trending-gradient: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
 ```
 
-## 👤 Default Users & Demo Data
+## 👤 Default Users and Sample Data
 
 ### Test Accounts
 - **Customer**: email: `user@galaxy.com`, password: `password123`
@@ -267,3 +267,33 @@ This project is licensed under the MIT License.
 ---
 
 **✨ Built with passion using React, TypeScript, and the power of the cosmos! 🌌**
+## Walkable 3D market
+
+The Market Walk opens on the home route. Explore the Clothing, Electronics, Kitchen, Grocery, Home & Living, and Accessories departments on one open floor. Walk with W A S D, drag to look around, and click a product display or press E to inspect it. Use the floor directory to jump to a department. **Use catalog view** provides a shopping option without WebGL. The clothing rack rotates when reduced motion is off. See [photo credits](docs/mall-photo-credits.md) for image sources.
+
+Run the market from the repository root with Node.js 24, npm, and Go 1.26.4 or newer.
+
+```powershell
+npm ci
+npm run build
+npm run market:server
+```
+
+Open http://127.0.0.1:4070 for the 3D mall or `/store` for the classic storefront. Both views share the catalog, basket, customer accounts and order API. The 3D billing counter has a cashier who scans the basket and displays the amount due and an order-reference QR on the customer monitor. The classic storefront keeps its separate cart and order summary. For development, run `npm run market:server` in one terminal and `npm run dev` in another. Vite forwards market API requests to port 4070.
+
+The Go server seeds the catalog and floor layout from `market-server/catalog.json`. Seed prices use integer paise and display in INR. SQLite stores product prices, stock, and receipts at `market-data/galaxy.sqlite` by default. For deployment, set `MARKET_DATABASE` to a path on a persistent disk, `HOST` to `0.0.0.0`, and `PORT` to the host's assigned port. The 3D shopping flow requires the Go service and its database.
+
+| Endpoint | Purpose |
+| --- | --- |
+| GET /market-api/health | Check the server and database. |
+| GET /market-api/products | Read live catalog prices and stock. |
+| GET /market-api/store | Read currency, floor layout, and the product catalog. |
+| POST /market-api/quote | Price the basket from the current server catalog without changing stock. |
+| POST /market-api/orders | Validate the quote, record billing, assign a receipt number, and deduct stock in one transaction. Retrying the same basket with the same checkout key returns the original receipt. |
+| GET /market-api/orders/:id | Read a receipt owned by the signed-in customer. |
+
+Set a unique `MARKET_OPERATOR_TOKEN` in the server environment before starting it. Open `/admin` or `/market-operator` to manage products, confirm payments, and review receipts. Upload a JPEG or PNG when adding or editing a product. Go validates and resizes uploads, stores them in SQLite, and serves the same photo to both storefronts. The limit is 8 MB and 16 megapixels. Keep the token out of the frontend build and source control.
+
+Checkout collects a customer's name, email, and Indian mobile number on first use. Save the randomly generated password when it is shown. Customers return with their email and password. For an HTTPS deployment behind a reverse proxy, set `MARKET_PUBLIC_ORIGIN` to the final public origin, such as `https://store.example.com`. This allows the server to check browser writes against the public origin and enables Secure session cookies and HSTS. Keep the frontend and API on that origin.
+
+The shared cart issues a printable pay-at-counter receipt. Two confirmed payments on the customer's most recent orders unlock Premium. A customer can also request a one-time ₹99 Premium payment and pay at the counter. The request stays pending until an operator confirms payment. This checkout currently supports counter pickup and staff-confirmed payments.

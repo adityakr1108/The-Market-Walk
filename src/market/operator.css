@@ -1,0 +1,44 @@
+.operator-shell { min-height: 100vh; background: #f4f5f7; color: #222539; color-scheme: light; }
+.operator-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem; padding: 1rem clamp(1rem,4vw,4rem); background: #20203b; color: #fcfaff; }
+.operator-brand,.operator-actions,.operator-actions a { display: flex; align-items: center; gap: .55rem; }
+.operator-actions { gap: 1rem; font-size: .87rem; }
+.operator-workspace { max-width: 1540px; margin: auto; display: grid; grid-template-columns: 12rem minmax(0,1fr); gap: clamp(1rem,4vw,3.2rem); padding: clamp(1rem,4vw,3rem); align-items: start; }
+.operator-nav { display: grid; gap: .45rem; }
+.operator-nav button { display: flex; align-items: center; gap: .65rem; text-align: left; padding: .75rem .8rem; border-radius: .55rem; color: #494964; }
+.operator-nav button:hover,.operator-nav button[aria-pressed="true"] { background: #e5e2f7; color: #3d2d87; }
+.operator-content { min-width: 0; }
+.operator-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .8rem; margin-bottom: 1rem; }
+.operator-title h1 { font-size: clamp(1.7rem,4vw,2.6rem); font-weight: 720; letter-spacing: -.04em; }
+.operator-login { margin: clamp(2rem,9vh,6rem) auto; width: min(29rem,calc(100% - 2rem)); padding: 1.6rem; border-radius: .85rem; border: 1px solid #dddce9; background: white; }
+.operator-login .operator-title { justify-content: flex-start; }
+.operator-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .7rem; margin-bottom: 1.3rem; }
+.operator-metrics div,.operator-card { min-width: 0; border: 1px solid #dddce9; background: white; border-radius: .75rem; padding: clamp(.7rem,2.4vw,1.35rem); }
+.operator-metrics dt { color: #595a70; font-size: .8rem; }
+.operator-metrics dd { font-size: 1.65rem; font-weight: 700; color: #3d2d87; }
+.operator-filters { display: flex; flex-wrap: wrap; gap: .7rem; margin-block: .8rem; }
+.operator-filters label { display: flex; align-items: center; gap: .5rem; flex: 1; min-width: min(100%,13rem); padding: .45rem .65rem; border: 1px solid #d4d4e4; border-radius: .45rem; }
+.operator-filters input { min-width: 0; width: 100%; }
+.operator-filters select { max-width: 100%; padding: .45rem; border: 1px solid #d4d4e4; border-radius: .45rem; background: white; }
+.operator-shell .market-line { color: #222539; background: transparent; border-color: #e4e3ed; }
+.operator-shell .market-item-list { max-height: none; }
+.operator-shell .market-line small { color: #595a70; }
+.operator-product { display: flex; align-items: center; gap: .65rem; min-width: 0; }
+.operator-product img { width: 2.85rem; height: 2.85rem; object-fit: cover; border-radius: .4rem; flex: none; }
+.operator-shell .market-admin-form { background: #f7f7fb; border: 1px solid #deddea; padding: .85rem; border-radius: .6rem; }
+.operator-shell .market-admin-form :is(input,textarea,select) { background: white; color: #222539; border-color: #d4d4e4; }
+.operator-shell .market-basket-button,.operator-shell .market-primary { color: white; background: #4c3c94; border-color: transparent; }
+.operator-shell .market-back { color: #3d2d87; }
+.operator-shell .market-error { color: #871c33; background: #fff3f5; }
+.operator-shell :focus-visible { outline: 2px solid #7060c5; outline-offset: 3px; }
+@media(max-width:720px) { .operator-workspace { grid-template-columns: 1fr; gap: 1rem; } .operator-nav { display: flex; flex-wrap: wrap; } .operator-actions { flex-wrap: wrap; } }
+
+.operator-inventory-head,.operator-inventory-row { display: grid; grid-template-columns: minmax(10rem,2fr) minmax(7rem,1fr) minmax(5rem,.8fr) minmax(4rem,.65fr) minmax(6rem,.7fr); gap: .65rem; align-items: center; padding: .65rem .5rem; border-bottom: 1px solid #e4e7e5; font-size: .85rem; }
+.operator-inventory-head { background: #f4f6f5; color: #58645e; font-weight: 650; }
+.operator-product small { display: block; color: #66716a; }
+.operator-inventory-row .market-admin-actions button { padding: .25rem .4rem; border: 1px solid #d8e0db; border-radius: .28rem; }
+.operator-low-stock { color: #903e29; }
+.operator-header { background: #203d34; }
+.operator-shell .market-basket-button,.operator-shell .market-primary { background: #295745; }
+.operator-nav button[aria-pressed="true"] { color: #244b3c; background: #e1ebe5; }
+.operator-metrics dd { color: #295745; }
+@media(max-width:1000px) { .operator-inventory-head { display: none; } .operator-inventory-row { grid-template-columns: minmax(0,2fr) minmax(0,1fr); } .operator-inventory-row .operator-product { grid-column: 1 / -1; } }

@@ -1,0 +1,331 @@
+package main
+
+import (
+	"context"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type app struct {
+	store         *StoreDB
+	operator      string
+	dist          string
+	publicOrigin  *url.URL
+	secureCookies bool
+}
+
+func jsonResponse(w http.ResponseWriter, status int, data any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(data); err != nil {
+		log.Printf("response failed: %v", err)
+	}
+}
+
+func apiError(w http.ResponseWriter, err error) {
+	var known requestError
+	if errors.As(err, &known) {
+		jsonResponse(w, known.status, map[string]string{"error": known.message})
+		return
+	}
+	log.Printf("market request failed: %v", err)
+	jsonResponse(w, http.StatusInternalServerError, map[string]string{"error": "The market could not complete that request."})
+}
+
+func decode(w http.ResponseWriter, r *http.Request, out any) error {
+	kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if kind != "application/json" {
+		return problem(http.StatusUnsupportedMediaType, "Send a JSON request.")
+	}
+	body := http.MaxBytesReader(w, r.Body, 24_000)
+	defer body.Close()
+	parser := json.NewDecoder(body)
+	parser.DisallowUnknownFields()
+	if err := parser.Decode(out); err != nil {
+		var max *http.MaxBytesError
+		if errors.As(err, &max) {
+			return problem(http.StatusRequestEntityTooLarge, "Request is too large.")
+		}
+		return problem(http.StatusBadRequest, "The request is not valid JSON.")
+	}
+	if err := parser.Decode(new(any)); !errors.Is(err, io.EOF) {
+		return problem(http.StatusBadRequest, "Send a single JSON object.")
+	}
+	return nil
+}
+
+func (a app) operatorRequired(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		expected := "Bearer " + a.operator
+		if a.operator == "" || subtle.ConstantTimeCompare([]byte(expected), []byte(r.Header.Get("Authorization"))) != 1 {
+			apiError(w, problem(http.StatusUnauthorized, "A valid market operator token is required."))
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (a app) handler() http.Handler {
+	mux := http.NewServeMux()
+	a.addCatalogRoutes(mux)
+	a.addCustomerRoutes(mux)
+	a.addPhotoRoutes(mux)
+	mux.HandleFunc("GET /market-api/health", func(w http.ResponseWriter, r *http.Request) {
+		if err := a.store.db.PingContext(r.Context()); err != nil {
+			apiError(w, err)
+			return
+		}
+		jsonResponse(w, 200, map[string]string{"status": "ok"})
+	})
+	mux.HandleFunc("GET /market-api/store", func(w http.ResponseWriter, r *http.Request) {
+		rooms, err := a.store.rooms(r.Context())
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		products, err := a.store.products(r.Context())
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		jsonResponse(w, 200, map[string]any{"name": "The Market Walk", "currency": currency, "locale": "en-IN",
+			"billingPoint": map[string]float64{"x": 0, "z": -10.3}, "rooms": rooms, "products": products})
+	})
+	mux.HandleFunc("GET /market-api/products", func(w http.ResponseWriter, r *http.Request) {
+		items, err := a.store.products(r.Context())
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		jsonResponse(w, 200, items)
+	})
+	mux.HandleFunc("POST /market-api/quote", func(w http.ResponseWriter, r *http.Request) {
+		var b Basket
+		if err := decode(w, r, &b); err != nil {
+			apiError(w, err)
+			return
+		}
+		if err := validateBasket(b); err != nil {
+			apiError(w, err)
+			return
+		}
+		if customer, err := a.customer(r); err == nil {
+			b.Premium = customer.Premium
+		}
+		q, err := quote(r.Context(), a.store.db, b)
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		jsonResponse(w, 200, q)
+	})
+	mux.HandleFunc("POST /market-api/orders", func(w http.ResponseWriter, r *http.Request) {
+		var b Basket
+		if err := decode(w, r, &b); err != nil {
+			apiError(w, err)
+			return
+		}
+		customer, err := a.customer(r)
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		b.CustomerID, b.Premium = customer.ID, customer.Premium
+		if b.Method != "counter" {
+			apiError(w, problem(http.StatusBadRequest, "Payment is confirmed by staff at the counter."))
+			return
+		}
+		receipt, created, err := a.store.checkout(r.Context(), b)
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		status := http.StatusOK
+		if created {
+			status = http.StatusCreated
+		}
+		jsonResponse(w, status, receipt)
+	})
+	mux.HandleFunc("GET /market-api/orders/{id}", func(w http.ResponseWriter, r *http.Request) {
+		customer, err := a.customer(r)
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		receipt, err := readReceipt(a.store.db.QueryRowContext(r.Context(), "SELECT "+receiptFields+" FROM orders WHERE id=? AND customer_id=?", r.PathValue("id"), customer.ID))
+		if errors.Is(err, sql.ErrNoRows) {
+			err = problem(http.StatusNotFound, "Receipt not found.")
+		}
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		receipt.Items, err = getLines(r.Context(), a.store.db, receipt.ID)
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		jsonResponse(w, 200, receipt)
+	})
+	mux.HandleFunc("GET /market-api/operator/orders", a.operatorRequired(func(w http.ResponseWriter, r *http.Request) {
+		rows, err := a.store.db.QueryContext(r.Context(), "SELECT "+receiptFields+" FROM orders ORDER BY created_at DESC LIMIT 100")
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		receipts := []Receipt{}
+		for rows.Next() {
+			receipt, e := readReceipt(rows)
+			if e != nil {
+				rows.Close()
+				apiError(w, e)
+				return
+			}
+			receipts = append(receipts, receipt)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		for i := range receipts {
+			receipts[i].Items, err = getLines(r.Context(), a.store.db, receipts[i].ID)
+			if err != nil {
+				apiError(w, err)
+				return
+			}
+		}
+		jsonResponse(w, 200, receipts)
+	}))
+	mux.HandleFunc("PATCH /market-api/operator/products/{id}", a.operatorRequired(func(w http.ResponseWriter, r *http.Request) {
+		var edit struct{ Stock, Price *int64 }
+		if err := decode(w, r, &edit); err != nil {
+			apiError(w, err)
+			return
+		}
+		if (edit.Stock == nil && edit.Price == nil) || (edit.Stock != nil && (*edit.Stock < 0 || *edit.Stock > 100000)) || (edit.Price != nil && (*edit.Price < 0 || *edit.Price > 1_000_000_000)) {
+			apiError(w, problem(http.StatusBadRequest, "Provide a valid stock count or price in paise."))
+			return
+		}
+		id := r.PathValue("id")
+		result, err := a.store.db.ExecContext(r.Context(), "UPDATE products SET stock=COALESCE(?,stock), price=COALESCE(?,price) WHERE id=? AND room_id IS NOT NULL AND archived=0", edit.Stock, edit.Price, id)
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		changed, err := result.RowsAffected()
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		if changed == 0 {
+			apiError(w, problem(http.StatusNotFound, "Product not found."))
+			return
+		}
+		product, err := readProduct(a.store.db.QueryRowContext(r.Context(), "SELECT "+productFields+" FROM products WHERE id=?", id))
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		jsonResponse(w, 200, product)
+	}))
+	mux.HandleFunc("/market-api/", func(w http.ResponseWriter, r *http.Request) {
+		apiError(w, problem(http.StatusNotFound, "Endpoint not found."))
+	})
+	mux.HandleFunc("/", a.serveStatic)
+	return a.browserSecurity(mux)
+}
+
+func (a app) serveStatic(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		http.Error(w, "Method not allowed", 405)
+		return
+	}
+	path := strings.TrimPrefix(r.URL.Path, "/")
+	name := filepath.Join(a.dist, filepath.FromSlash(path))
+	relative, err := filepath.Rel(a.dist, name)
+	if err != nil || !filepath.IsLocal(relative) {
+		http.NotFound(w, r)
+		return
+	}
+	info, err := os.Stat(name)
+	if err != nil || !info.Mode().IsRegular() {
+		if filepath.Ext(path) != "" {
+			http.NotFound(w, r)
+			return
+		}
+		name = filepath.Join(a.dist, "index.html")
+	}
+	file, err := os.Open(name)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	defer file.Close()
+	info, err = file.Stat()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if strings.HasPrefix(path, "assets/") {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+	if filepath.Ext(name) == ".webp" {
+		w.Header().Set("Content-Type", "image/webp")
+	}
+	http.ServeContent(w, r, filepath.Base(name), info.ModTime(), file)
+}
+
+func env(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func main() {
+	publicOrigin, err := parsePublicOrigin(os.Getenv("MARKET_PUBLIC_ORIGIN"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	store, err := openStore(env("MARKET_DATABASE", filepath.Join("market-data", "galaxy.sqlite")))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer store.db.Close()
+	server := &http.Server{Addr: net.JoinHostPort(env("HOST", "127.0.0.1"), env("PORT", "4070")),
+		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), dist: env("MARKET_DIST", "dist"), publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1"}.handler(),
+		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 45 * time.Second}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	go func() {
+		<-ctx.Done()
+		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := server.Shutdown(c); err != nil {
+			log.Print(err)
+		}
+	}()
+	log.Printf("The Market Walk running at http://%s", server.Addr)
+	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+}

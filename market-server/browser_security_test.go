@@ -1,0 +1,102 @@
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestStorefrontBrowserAndCheckoutGuards(t *testing.T) {
+	store, err := openStore(filepath.Join(t.TempDir(), "market.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.db.Close() })
+	origin, err := parsePublicOrigin("https://market.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := app{store: store, dist: t.TempDir(), operator: "test-staff-key", publicOrigin: origin}.handler()
+
+	request := func(method, path, body, origin, fetchSite string, cookie *http.Cookie, expected int) *httptest.ResponseRecorder {
+		t.Helper()
+		req := httptest.NewRequest(method, "http://internal-service"+path, strings.NewReader(body))
+		if body != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if origin != "" {
+			req.Header.Set("Origin", origin)
+		}
+		if fetchSite != "" {
+			req.Header.Set("Sec-Fetch-Site", fetchSite)
+		}
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != expected {
+			t.Fatalf("%s %s: got %d, want %d, response %s", method, path, res.Code, expected, res.Body.String())
+		}
+		return res
+	}
+	const public = "https://market.example"
+	health := request("GET", "/market-api/health", "", "", "", nil, 200)
+	for _, part := range []string{"frame-ancestors 'none'", "object-src 'none'", "script-src 'self'"} {
+		if !strings.Contains(health.Header().Get("Content-Security-Policy"), part) {
+			t.Fatalf("missing policy %s", part)
+		}
+	}
+
+	const register = "/market-api/customer/register"
+	const credentials = `{"name":"Test buyer","email":"test@example.test","mobile":"9876543210"}`
+	request("POST", register, credentials, "http://market.example", "", nil, 403)
+	request("POST", register, credentials, "https://other.example", "", nil, 403)
+	request("POST", register, credentials, "", "same-site", nil, 403)
+	created := request("POST", register, credentials, public, "same-origin", nil, 201)
+	cookie := created.Result().Cookies()[0]
+	if !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode {
+		t.Fatal("insecure customer cookie attributes")
+	}
+
+	var account struct{ Password string }
+	if err := json.Unmarshal(created.Body.Bytes(), &account); err != nil {
+		t.Fatal(err)
+	}
+	loginBody, _ := json.Marshal(map[string]string{"email": "test@example.test", "password": account.Password})
+	loggedIn := request("POST", "/market-api/customer/login", string(loginBody), public, "same-origin", cookie, 200)
+	next := loggedIn.Result().Cookies()[0]
+	if next.Value == cookie.Value {
+		t.Fatal("session was not rotated")
+	}
+	request("GET", "/market-api/customer", "", "", "", cookie, 401)
+	request("GET", "/market-api/customer", "", "", "", next, 200)
+
+	const basket = `"key":"95870954-af58-494b-be1b-24586288bc47","items":[{"productId":"in-toor-dal","quantity":1}]`
+	const order = "{" + basket + `,"expectedTotal":15900,"method":"counter"}`
+	const wrong = "{" + basket + `,"expectedTotal":1,"method":"counter"}`
+	request("POST", "/market-api/orders", order, public, "same-origin", nil, 401)
+	request("POST", "/market-api/orders", wrong, public, "same-origin", next, 409)
+	orderResponse := request("POST", "/market-api/orders", order, public, "same-origin", next, 201)
+	var receipt Receipt
+	if err := json.Unmarshal(orderResponse.Body.Bytes(), &receipt); err != nil {
+		t.Fatal(err)
+	}
+	if receipt.PaidAt != "" || receipt.Total != 15900 {
+		t.Fatal("incorrect counter receipt")
+	}
+	replay := request("POST", "/market-api/orders", order, public, "same-origin", next, 200)
+	var again Receipt
+	if err := json.Unmarshal(replay.Body.Bytes(), &again); err != nil || again.ID != receipt.ID {
+		t.Fatal("checkout replay created a different receipt")
+	}
+
+	second := request("POST", register, `{"name":"Second buyer","email":"second@example.test","mobile":"9876543211"}`, public, "same-origin", nil, 201)
+	request("GET", "/market-api/orders/"+receipt.ID, "", "", "", second.Result().Cookies()[0], 404)
+	request("POST", "/market-api/operator/orders/"+receipt.ID+"/paid", "", public, "same-origin", next, 401)
+	request("POST", "/market-api/customer/logout", "", public, "same-origin", next, 200)
+	request("GET", "/market-api/customer", "", "", "", next, 401)
+}

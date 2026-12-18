@@ -5,24 +5,27 @@ import { ArrowUpRight, Menu, Orbit, Search, ShoppingBag, User, X } from 'lucide-
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ThemeToggle } from './ThemeToggle';
-import { useAuth } from '@/contexts/AuthContext';
-import { useCart } from '@/contexts/CartContext';
+import { ShoppingMode } from './ShoppingMode';
+import { useQueryClient } from '@tanstack/react-query';
+import { customerKey, useBasket, useCustomer } from '@/market/commerce';
+import { marketRequest } from '@/market/marketTypes';
+import { toast } from '@/hooks/use-toast';
 
 const links = [
-  { label: 'Home', href: '/' },
   { label: 'Shop', href: '/shop' },
   { label: 'About', href: '/about' },
   { label: 'Contact', href: '/contact' },
 ];
 
 export function Navbar() {
-  const { user, logout } = useAuth();
-  const { getTotalItems } = useCart();
+  const { data: user } = useCustomer();
+  const client = useQueryClient();
+  const basket = useBasket();
   const [query, setQuery] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
-  const count = getTotalItems();
+  const count = Object.values(basket.units).reduce((sum,n) => sum+n, 0);
 
   function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -34,10 +37,11 @@ export function Navbar() {
   return (
     <header className="store-header">
       <nav aria-label="Main navigation" className="store-nav">
-        <Link className="store-brand" to="/">
+        <Link className="store-brand" to="/store">
           <span className="store-brand-icon"><Orbit size={20} aria-hidden="true" /></span>
-          <span>Galaxy<span className="ml-1.5 text-muted-foreground">Store</span></span>
+          <span>The Market Walk</span>
         </Link>
+        <ShoppingMode active="store" />
         <div className="store-nav-links">
           {links.map(({ label, href }) => (
             <NavLink end={href === '/'} key={href} to={href}>{label}</NavLink>
@@ -62,7 +66,10 @@ export function Navbar() {
                 <DropdownMenuItem asChild><Link to="/profile">Profile</Link></DropdownMenuItem>
                 <DropdownMenuItem asChild><Link to="/orders">Orders</Link></DropdownMenuItem>
                 <DropdownMenuItem asChild><Link to="/wishlist">Wishlist</Link></DropdownMenuItem>
-                <DropdownMenuItem onClick={() => { logout(); navigate('/'); }}>Sign out</DropdownMenuItem>
+                <DropdownMenuItem onClick={() => { void marketRequest('customer/logout',{method:'POST'}).then(() => {
+                  client.setQueryData(customerKey,null);
+                  navigate('/store');
+                }).catch(error => toast({title:error.message,variant:'destructive'})); }}>Sign out</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
@@ -95,7 +102,7 @@ export function StoreFooter() {
   return (
     <footer className="store-footer">
       <div className="store-container flex flex-wrap items-center justify-between gap-5 py-8">
-        <Link to="/" className="store-brand"><span className="store-brand-icon"><Orbit size={18} aria-hidden="true" /></span>Galaxy Store</Link>
+        <Link to="/store" className="store-brand"><span className="store-brand-icon"><Orbit size={18} aria-hidden="true" /></span>The Market Walk</Link>
         <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm text-muted-foreground">
           <Link to="/shop">Shop</Link><Link to="/about">About</Link><Link to="/contact">Contact</Link><Link to="/admin-login">Admin</Link>
         </nav>

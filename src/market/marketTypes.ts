@@ -1,0 +1,69 @@
+export interface MarketProduct {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  brand: string;
+  image: string;
+  price: number;
+  stock: number;
+  roomId: string;
+}
+
+export interface Receipt {
+  id: string;
+  paidAt?: string;
+  customerOrder?: boolean;
+  number?: string;
+  method?: 'counter' | 'cash';
+  tendered: number;
+  change: number;
+  total: number;
+  currency: string;
+  createdAt: string;
+  items: { productId: string; name: string; quantity: number; unitPrice: number }[];
+}
+
+export interface MarketQuote {
+  key: string;
+  total: number;
+  currency: string;
+  items: { productId: string; subtotal: number; stock: number }[];
+}
+
+export interface MarketRoom {
+  id: string;
+  label: string;
+  subtitle: string;
+  visual: string;
+  color: string;
+  x: number;
+  z: number;
+}
+
+export interface MarketStore {
+  name: string;
+  currency: string;
+  locale: string;
+  billingPoint: { x: number; z: number };
+  rooms: MarketRoom[];
+  products: MarketProduct[];
+}
+
+export function money(amount: number, currency: string, locale: string) {
+  return new Intl.NumberFormat(locale, { style: 'currency', currency, minimumFractionDigits: Number(amount % 100 !== 0) * 2 }).format(amount / 100);
+}
+
+export class MarketRequestError extends Error {
+  constructor(message: string, public readonly status: number) {
+    super(message);
+  }
+}
+
+export async function marketRequest<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetch('/market-api/' + path, options);
+  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('The market server is unavailable.');
+  const result = await response.json();
+  if (!response.ok) throw new MarketRequestError(result.error || 'The market could not complete the request.', response.status);
+  return result as T;
+}

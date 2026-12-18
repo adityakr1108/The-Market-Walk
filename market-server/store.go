@@ -91,7 +91,10 @@ type Receipt struct {
 	CustomerOrder bool   `json:"customerOrder,omitempty"`
 }
 
-type StoreDB struct{ db *sql.DB }
+type StoreDB struct {
+	db       *sql.DB
+	postgres bool
+}
 
 type Querier interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -121,15 +124,15 @@ func openStore(path string) (*StoreDB, error) {
 			return nil, err
 		}
 	}
-	s := &StoreDB{db}
-	if err := s.migrate(); err != nil {
+	s := &StoreDB{db: db}
+	if err := s.migrate(true); err != nil {
 		db.Close()
 		return nil, err
 	}
 	return s, nil
 }
 
-func (s *StoreDB) migrate() error {
+func (s *StoreDB) migrate(seedCatalog bool) error {
 	var seed struct {
 		Rooms    []Room
 		Products []Product
@@ -140,20 +143,31 @@ func (s *StoreDB) migrate() error {
 	if len(seed.Rooms) == 0 || len(seed.Products) == 0 {
 		return errors.New("empty shop seed")
 	}
-	tx, err := s.db.Begin()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if s.postgres {
+		if err := lockMarketSchema(ctx, tx); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, "CREATE SCHEMA IF NOT EXISTS market_walk"); err != nil {
+			return err
+		}
+	}
 	_, err = tx.Exec(`
 	CREATE TABLE IF NOT EXISTS rooms (id TEXT PRIMARY KEY, label TEXT NOT NULL, subtitle TEXT NOT NULL, color TEXT NOT NULL, x REAL NOT NULL, z REAL NOT NULL, visual TEXT NOT NULL, position INTEGER NOT NULL);
 	CREATE TABLE IF NOT EXISTS products (id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT NOT NULL, category TEXT NOT NULL, brand TEXT NOT NULL, image TEXT NOT NULL, price INTEGER NOT NULL CHECK(price>=0), stock INTEGER NOT NULL CHECK(stock>=0));
-	CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, checkout_key TEXT NOT NULL UNIQUE, basket TEXT NOT NULL, total INTEGER NOT NULL CHECK(total>=0), created_at TEXT NOT NULL);
+	CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, checkout_key TEXT NOT NULL UNIQUE, basket TEXT NOT NULL, total BIGINT NOT NULL CHECK(total>=0), created_at TEXT NOT NULL);
 	CREATE TABLE IF NOT EXISTS order_items (order_id TEXT NOT NULL REFERENCES orders(id), product_id TEXT NOT NULL REFERENCES products(id), name TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity>0), unit_price INTEGER NOT NULL CHECK(unit_price>=0), PRIMARY KEY(order_id,product_id));
-	CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, mobile TEXT NOT NULL, salt BLOB NOT NULL, password_hash BLOB NOT NULL, premium INTEGER NOT NULL DEFAULT 0);
-	CREATE TABLE IF NOT EXISTS customer_sessions (hash BLOB PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), expires INTEGER NOT NULL);
+	CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, mobile TEXT NOT NULL, salt BYTEA NOT NULL, password_hash BYTEA NOT NULL, premium INTEGER NOT NULL DEFAULT 0);
+	CREATE TABLE IF NOT EXISTS customer_sessions (hash BYTEA PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), expires BIGINT NOT NULL);
 	CREATE TABLE IF NOT EXISTS memberships (customer_id TEXT PRIMARY KEY REFERENCES customers(id), reference TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, paid_at TEXT);
-	CREATE TABLE IF NOT EXISTS product_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BLOB NOT NULL);
+	CREATE TABLE IF NOT EXISTS product_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BYTEA NOT NULL);
+	CREATE TABLE IF NOT EXISTS market_counters (name TEXT PRIMARY KEY, value BIGINT NOT NULL);
 	`)
 	if err != nil {
 		return err
@@ -165,13 +179,20 @@ func (s *StoreDB) migrate() error {
 		{"orders", "currency", "TEXT NOT NULL DEFAULT 'USD'"},
 		{"orders", "receipt_no", "TEXT"},
 		{"orders", "method", "TEXT NOT NULL DEFAULT ''"},
-		{"orders", "tendered", "INTEGER NOT NULL DEFAULT 0"},
-		{"orders", "cash_change", "INTEGER NOT NULL DEFAULT 0"},
+		{"orders", "tendered", "BIGINT NOT NULL DEFAULT 0"},
+		{"orders", "cash_change", "BIGINT NOT NULL DEFAULT 0"},
 		{"orders", "customer_id", "TEXT REFERENCES customers(id)"},
 		{"orders", "paid_at", "TEXT"},
+		{"orders", "order_seq", "BIGINT"},
 	} {
+		if s.postgres {
+			if _, err := tx.Exec("ALTER TABLE " + column.table + " ADD COLUMN IF NOT EXISTS " + column.name + " " + column.kind); err != nil {
+				return err
+			}
+			continue
+		}
 		var found int
-		if err := tx.QueryRow("SELECT count(*) FROM pragma_table_info(?) WHERE name=?", column.table, column.name).Scan(&found); err != nil {
+		if err := tx.QueryRow("SELECT count(*) FROM pragma_table_info($1) WHERE name=$2", column.table, column.name).Scan(&found); err != nil {
 			return err
 		}
 		if found == 0 {
@@ -180,11 +201,27 @@ func (s *StoreDB) migrate() error {
 			}
 		}
 	}
+	if !s.postgres {
+		if _, err := tx.Exec("UPDATE orders SET order_seq=rowid WHERE order_seq IS NULL"); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.Exec(`INSERT INTO market_counters (name,value)
+		VALUES ('receipt', (SELECT COALESCE(MAX(order_seq),0) FROM orders))
+		ON CONFLICT (name) DO UPDATE SET value=excluded.value WHERE market_counters.value<excluded.value`); err != nil {
+		return err
+	}
+	if _, err := tx.Exec("CREATE INDEX IF NOT EXISTS market_customer_orders ON orders(customer_id, order_seq DESC)"); err != nil {
+		return err
+	}
 	if _, err := tx.Exec("CREATE UNIQUE INDEX IF NOT EXISTS market_receipt_numbers ON orders(receipt_no)"); err != nil {
 		return err
 	}
+	if !seedCatalog {
+		return tx.Commit()
+	}
 	for index, room := range seed.Rooms {
-		_, err := tx.Exec(`INSERT INTO rooms VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+		_, err := tx.Exec(`INSERT INTO rooms VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET
 			label=excluded.label, subtitle=excluded.subtitle, color=excluded.color, x=excluded.x, z=excluded.z, visual=excluded.visual, position=excluded.position`,
 			room.ID, room.Label, room.Subtitle, room.Color, room.X, room.Z, room.Visual, index)
 		if err != nil {
@@ -193,7 +230,7 @@ func (s *StoreDB) migrate() error {
 	}
 	for _, p := range seed.Products {
 		// Update default merchandising without replacing an operator's edits or resurrecting archived products.
-		_, err := tx.Exec(`INSERT INTO products (id,name,description,category,brand,image,price,stock,room_id) VALUES (?,?,?,?,?,?,?,?,?)
+		_, err := tx.Exec(`INSERT INTO products (id,name,description,category,brand,image,price,stock,room_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 			ON CONFLICT(id) DO UPDATE SET image=excluded.image, room_id=excluded.room_id, category=excluded.category
 			WHERE products.catalog_edited=0 AND products.archived=0`,
 			p.ID, p.Name, p.Description, p.Category, p.Brand, p.Image, p.Price, p.Stock, p.RoomID)
@@ -264,10 +301,14 @@ func validateBasket(b Basket) error {
 	return nil
 }
 
-func quote(ctx context.Context, q Querier, b Basket) (Quote, error) {
+func quote(ctx context.Context, q Querier, b Basket, lockProducts bool) (Quote, error) {
 	result := Quote{Key: b.Key, Currency: currency, Items: make([]Line, 0, len(b.Items))}
+	query := "SELECT " + productFields + " FROM products WHERE id=$1 AND room_id IS NOT NULL AND archived=0"
+	if lockProducts {
+		query += " FOR UPDATE"
+	}
 	for _, item := range b.Items {
-		p, err := readProduct(q.QueryRowContext(ctx, "SELECT "+productFields+" FROM products WHERE id=? AND room_id IS NOT NULL AND archived=0", item.ProductID))
+		p, err := readProduct(q.QueryRowContext(ctx, query, item.ProductID))
 		if errors.Is(err, sql.ErrNoRows) {
 			return Quote{}, problem(http.StatusNotFound, "A product is no longer in the market.")
 		}
@@ -292,7 +333,7 @@ func readReceipt(row scanner) (r Receipt, err error) {
 }
 
 func getLines(ctx context.Context, q Querier, id string) ([]Line, error) {
-	rows, err := q.QueryContext(ctx, "SELECT product_id,name,quantity,unit_price FROM order_items WHERE order_id=? ORDER BY name", id)
+	rows, err := q.QueryContext(ctx, "SELECT product_id,name,quantity,unit_price FROM order_items WHERE order_id=$1 ORDER BY name", id)
 	if err != nil {
 		return nil, err
 	}
@@ -339,14 +380,20 @@ func (s *StoreDB) checkout(ctx context.Context, b Basket) (Receipt, bool, error)
 		return Receipt{}, false, err
 	}
 	defer tx.Rollback()
+	if s.postgres {
+		// Serialize retries of the same checkout key before checking for its receipt.
+		if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(116877330, hashtext($1))", b.Key); err != nil {
+			return Receipt{}, false, err
+		}
+	}
 	var previousBasket string
 	var previousOwner string
-	err = tx.QueryRowContext(ctx, "SELECT basket,COALESCE(customer_id,'') FROM orders WHERE checkout_key=?", b.Key).Scan(&previousBasket, &previousOwner)
+	err = tx.QueryRowContext(ctx, "SELECT basket,COALESCE(customer_id,'') FROM orders WHERE checkout_key=$1", b.Key).Scan(&previousBasket, &previousOwner)
 	if err == nil {
 		if previousBasket != string(snapshot) || previousOwner != b.CustomerID {
 			return Receipt{}, false, problem(http.StatusConflict, "That checkout was already used for another basket.")
 		}
-		r, err := readReceipt(tx.QueryRowContext(ctx, "SELECT "+receiptFields+" FROM orders WHERE checkout_key=?", b.Key))
+		r, err := readReceipt(tx.QueryRowContext(ctx, "SELECT "+receiptFields+" FROM orders WHERE checkout_key=$1", b.Key))
 		if err != nil {
 			return Receipt{}, false, err
 		}
@@ -357,7 +404,7 @@ func (s *StoreDB) checkout(ctx context.Context, b Basket) (Receipt, bool, error)
 		return Receipt{}, false, err
 	}
 
-	q, err := quote(ctx, tx, b)
+	q, err := quote(ctx, tx, b, s.postgres)
 	if err != nil {
 		return Receipt{}, false, err
 	}
@@ -390,21 +437,17 @@ func (s *StoreDB) checkout(ctx context.Context, b Basket) (Receipt, bool, error)
 	}
 	now := time.Now().UTC()
 	utc := now.Format(time.RFC3339Nano)
-	res, err := tx.ExecContext(ctx, `INSERT INTO orders(id,checkout_key,basket,total,created_at,currency,method,tendered,cash_change,customer_id)
-		VALUES(?,?,?,?,?,?,?,?,?,?)`, id, b.Key, string(snapshot), q.Total, utc, currency, b.Method, tendered, change, b.CustomerID)
-	if err != nil {
-		return Receipt{}, false, err
-	}
-	index, err := res.LastInsertId()
-	if err != nil {
+	var index int64
+	if err := tx.QueryRowContext(ctx, "UPDATE market_counters SET value=value+1 WHERE name='receipt' RETURNING value").Scan(&index); err != nil {
 		return Receipt{}, false, err
 	}
 	number := fmt.Sprintf("MW-%s-%06d", now.In(time.FixedZone("IST", 19800)).Format("20060102"), index)
-	if _, err = tx.ExecContext(ctx, "UPDATE orders SET receipt_no=? WHERE id=?", number, id); err != nil {
+	if _, err = tx.ExecContext(ctx, `INSERT INTO orders(id,checkout_key,basket,total,created_at,currency,method,tendered,cash_change,customer_id,order_seq,receipt_no)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, b.Key, string(snapshot), q.Total, utc, currency, b.Method, tendered, change, b.CustomerID, index, number); err != nil {
 		return Receipt{}, false, err
 	}
 	for _, line := range q.Items {
-		res, err := tx.ExecContext(ctx, "UPDATE products SET stock=stock-? WHERE id=? AND stock>=?", line.Quantity, line.ProductID, line.Quantity)
+		res, err := tx.ExecContext(ctx, "UPDATE products SET stock=stock-$1 WHERE id=$2 AND stock>=$3", line.Quantity, line.ProductID, line.Quantity)
 		if err != nil {
 			return Receipt{}, false, err
 		}
@@ -415,7 +458,7 @@ func (s *StoreDB) checkout(ctx context.Context, b Basket) (Receipt, bool, error)
 		if n != 1 {
 			return Receipt{}, false, problem(http.StatusConflict, "Stock changed. Review your basket.")
 		}
-		if _, err = tx.ExecContext(ctx, "INSERT INTO order_items VALUES (?,?,?,?,?)", id, line.ProductID, line.Name, line.Quantity, line.UnitPrice); err != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO order_items VALUES ($1,$2,$3,$4,$5)", id, line.ProductID, line.Name, line.Quantity, line.UnitPrice); err != nil {
 			return Receipt{}, false, err
 		}
 	}

@@ -283,6 +283,8 @@ Open http://127.0.0.1:4070 for the 3D mall or `/store` for the classic storefron
 
 The Go server seeds the catalog and floor layout from `market-server/catalog.json`. Seed prices use integer paise and display in INR. SQLite stores product prices, stock, and receipts at `market-data/galaxy.sqlite` by default. For deployment, set `MARKET_DATABASE` to a path on a persistent disk, `HOST` to `0.0.0.0`, and `PORT` to the host's assigned port. The 3D shopping flow requires the Go service and its database.
 
+For separate frontend and backend hosting with no Render disk, follow the [Cloudflare Pages, Render, and Supabase deployment guide](docs/market-deployment.md). Set `DATABASE_URL` to use PostgreSQL. The Go application keeps its customer authentication and checkout API.
+
 | Endpoint | Purpose |
 | --- | --- |
 | GET /market-api/health | Check the server and database. |

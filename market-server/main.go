@@ -126,7 +126,7 @@ func (a app) handler() http.Handler {
 		if customer, err := a.customer(r); err == nil {
 			b.Premium = customer.Premium
 		}
-		q, err := quote(r.Context(), a.store.db, b)
+		q, err := quote(r.Context(), a.store.db, b, false)
 		if err != nil {
 			apiError(w, err)
 			return
@@ -166,7 +166,7 @@ func (a app) handler() http.Handler {
 			apiError(w, err)
 			return
 		}
-		receipt, err := readReceipt(a.store.db.QueryRowContext(r.Context(), "SELECT "+receiptFields+" FROM orders WHERE id=? AND customer_id=?", r.PathValue("id"), customer.ID))
+		receipt, err := readReceipt(a.store.db.QueryRowContext(r.Context(), "SELECT "+receiptFields+" FROM orders WHERE id=$1 AND customer_id=$2", r.PathValue("id"), customer.ID))
 		if errors.Is(err, sql.ErrNoRows) {
 			err = problem(http.StatusNotFound, "Receipt not found.")
 		}
@@ -223,7 +223,7 @@ func (a app) handler() http.Handler {
 			return
 		}
 		id := r.PathValue("id")
-		result, err := a.store.db.ExecContext(r.Context(), "UPDATE products SET stock=COALESCE(?,stock), price=COALESCE(?,price) WHERE id=? AND room_id IS NOT NULL AND archived=0", edit.Stock, edit.Price, id)
+		result, err := a.store.db.ExecContext(r.Context(), "UPDATE products SET stock=COALESCE($1,stock), price=COALESCE($2,price) WHERE id=$3 AND room_id IS NOT NULL AND archived=0", edit.Stock, edit.Price, id)
 		if err != nil {
 			apiError(w, err)
 			return
@@ -237,7 +237,7 @@ func (a app) handler() http.Handler {
 			apiError(w, problem(http.StatusNotFound, "Product not found."))
 			return
 		}
-		product, err := readProduct(a.store.db.QueryRowContext(r.Context(), "SELECT "+productFields+" FROM products WHERE id=?", id))
+		product, err := readProduct(a.store.db.QueryRowContext(r.Context(), "SELECT "+productFields+" FROM products WHERE id=$1", id))
 		if err != nil {
 			apiError(w, err)
 			return
@@ -247,7 +247,9 @@ func (a app) handler() http.Handler {
 	mux.HandleFunc("/market-api/", func(w http.ResponseWriter, r *http.Request) {
 		apiError(w, problem(http.StatusNotFound, "Endpoint not found."))
 	})
-	mux.HandleFunc("/", a.serveStatic)
+	if a.dist != "" {
+		mux.HandleFunc("/", a.serveStatic)
+	}
 	return a.browserSecurity(mux)
 }
 
@@ -302,17 +304,36 @@ func env(key, fallback string) string {
 }
 
 func main() {
+	if runImportCommand(os.Args[1:]) {
+		return
+	}
 	publicOrigin, err := parsePublicOrigin(os.Getenv("MARKET_PUBLIC_ORIGIN"))
 	if err != nil {
 		log.Fatal(err)
 	}
-	store, err := openStore(env("MARKET_DATABASE", filepath.Join("market-data", "galaxy.sqlite")))
+	dsn := os.Getenv("DATABASE_URL")
+	dist := env("MARKET_DIST", "dist")
+	if os.Getenv("MARKET_API_ONLY") == "1" {
+		if dsn == "" || publicOrigin == nil || publicOrigin.Scheme != "https" {
+			log.Fatal("API-only mode requires DATABASE_URL and an HTTPS MARKET_PUBLIC_ORIGIN")
+		}
+		dist = ""
+	}
+	var store *StoreDB
+	if dsn != "" {
+		store, err = openPostgres(dsn, true)
+	} else {
+		store, err = openStore(env("MARKET_DATABASE", filepath.Join("market-data", "galaxy.sqlite")))
+	}
+	if err != nil && dsn != "" {
+		log.Fatal("Could not initialize PostgreSQL. Check the connection, TLS settings, and market_walk schema permissions.")
+	}
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer store.db.Close()
 	server := &http.Server{Addr: net.JoinHostPort(env("HOST", "127.0.0.1"), env("PORT", "4070")),
-		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), dist: env("MARKET_DIST", "dist"), publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1"}.handler(),
+		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1"}.handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 45 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

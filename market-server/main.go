@@ -314,8 +314,15 @@ func main() {
 	dsn := os.Getenv("DATABASE_URL")
 	dist := env("MARKET_DIST", "dist")
 	if os.Getenv("MARKET_API_ONLY") == "1" {
-		if dsn == "" || publicOrigin == nil || publicOrigin.Scheme != "https" {
-			log.Fatal("API-only mode requires DATABASE_URL and an HTTPS MARKET_PUBLIC_ORIGIN")
+		var invalid []string
+		if strings.TrimSpace(dsn) == "" {
+			invalid = append(invalid, "DATABASE_URL is missing or empty")
+		}
+		if publicOrigin == nil || publicOrigin.Scheme != "https" {
+			invalid = append(invalid, "MARKET_PUBLIC_ORIGIN must be an HTTPS origin")
+		}
+		if len(invalid) > 0 {
+			log.Fatal("Invalid API-only configuration: " + strings.Join(invalid, ". "))
 		}
 		dist = ""
 	}

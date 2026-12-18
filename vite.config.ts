@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => ({
   server: {
     host: "::",
     port: 8080,
+    proxy: { '/market-api': 'http://127.0.0.1:4070' },
   },
   plugins: [
     react(),

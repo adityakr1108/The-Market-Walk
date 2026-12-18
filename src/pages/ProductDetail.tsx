@@ -10,15 +10,14 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProductCard } from '@/components/ProductCard';
 import { database, Product, Review } from '@/lib/database';
-import { useAuth } from '@/contexts/AuthContext';
-import { useCart } from '@/contexts/CartContext';
+import { addProduct, classicProduct, rupees, useCatalog, useCustomer } from '@/market/commerce';
 import { toast } from '@/hooks/use-toast';
 import { Star, Heart, Package, Plus, Minus, TrendingUp, ZoomIn } from 'lucide-react';
 
 const ProductDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
-  const { user } = useAuth();
-  const { addToCart } = useCart();
+  const { data: user } = useCustomer();
+  const catalog = useCatalog();
   const [product, setProduct] = useState<Product | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
@@ -31,7 +30,8 @@ const ProductDetail: React.FC = () => {
   useEffect(() => {
     if (!id) return;
 
-    const productData = database.getProductById(id);
+    const live = catalog.data?.products.find(item => item.id === id);
+    const productData = live && classicProduct(live);
     setProduct(productData ?? null);
     if (productData) {
       setSelectedImage(0);
@@ -43,7 +43,7 @@ const ProductDetail: React.FC = () => {
       setReviews(productReviews);
 
       // Get related products (same category)
-      const related = database.getProductsByCategory(productData.category)
+      const related = (catalog.data?.products || []).filter(item => item.category === productData.category).map(classicProduct)
         .filter(p => p.id !== id && p.inStock)
         .slice(0, 4);
       setRelatedProducts(related);
@@ -51,23 +51,16 @@ const ProductDetail: React.FC = () => {
       // Check wishlist status
       setIsInWishlist(Boolean(user && database.getWishlist(user.id).some(item => item.productId === id)));
     }
-  }, [id, user]);
+  }, [id, user, catalog.data]);
 
+  if (catalog.isPending) return <p className="store-page" role="status">Loading product…</p>;
+  if (catalog.error) return <p className="store-page" role="alert">{catalog.error.message}</p>;
   if (!product) {
     return <EmptyState icon={Package} title="Product not found" description="This product may have been removed from the catalog." />;
   }
 
   const handleAddToCart = () => {
-    if (!user) {
-      toast({
-        title: "Authentication required",
-        description: "Please sign in to add items to your cart.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (product.isPremiumExclusive && !user.isPremium) {
+    if (product.isPremiumExclusive && !user?.premium) {
       toast({
         title: "Premium required",
         description: "This is a premium exclusive product. Upgrade to access it!",
@@ -94,7 +87,7 @@ const ProductDetail: React.FC = () => {
       return;
     }
 
-    addToCart(product, quantity);
+    addProduct(product.id, product.stock, quantity);
     toast({
       title: "Added to cart!",
       description: `${quantity}x ${product.name} added to your cart.`,
@@ -276,13 +269,13 @@ const ProductDetail: React.FC = () => {
 
           <div className="flex items-center space-x-4 flex-wrap">
             <span className="text-4xl font-bold tracking-tight text-foreground">
-              ${product.price.toFixed(2)}
+              {rupees.format(product.price)}
             </span>
             
             {product.isTrending && (
               <Badge className="bg-red-500 text-white font-semibold">
                 <TrendingUp className="w-4 h-4 mr-1" />
-                Trending
+                Featured
               </Badge>
             )}
             
@@ -351,17 +344,17 @@ const ProductDetail: React.FC = () => {
               </span>
             </div>
 
-            <Button
+            {product.isPremiumExclusive && !user?.premium ? <Button asChild className="w-full btn-primary text-lg py-6"><Link to="/profile">Unlock Premium</Link></Button> : <Button
               onClick={handleAddToCart}
               disabled={!product.inStock || product.stock <= 0}
               className="w-full btn-primary text-lg py-6 disabled:opacity-50"
             >
               <Package className="w-5 h-5 mr-2" />
               {product.inStock && product.stock > 0 
-                ? `Add to Cart - $${(product.price * quantity).toFixed(2)}` 
+                ? `Add to Cart · ${rupees.format(product.price * quantity)}`
                 : 'Out of Stock'
               }
-            </Button>
+            </Button>}
           </div>
 
           {/* Features/Tags */}

@@ -1,0 +1,421 @@
+{
+  "rooms": [
+    {
+      "id": "clothing",
+      "label": "Clothing",
+      "subtitle": "Rotating rack · Indian and everyday wear",
+      "color": "#ed9387",
+      "x": -4.35,
+      "z": 7,
+      "visual": "shirt"
+    },
+    {
+      "id": "electronics",
+      "label": "Electronics",
+      "subtitle": "Phones, audio and charging",
+      "color": "#8eb8fb",
+      "x": 6.35,
+      "z": 7,
+      "visual": "cpu"
+    },
+    {
+      "id": "kitchen",
+      "label": "Kitchen",
+      "subtitle": "Cookware, lunch boxes and utensils",
+      "color": "#edbf7d",
+      "x": -6.3,
+      "z": 0,
+      "visual": "cooking"
+    },
+    {
+      "id": "grocery",
+      "label": "Grocery",
+      "subtitle": "Indian pantry staples and snacks",
+      "color": "#8ac591",
+      "x": 6.4,
+      "z": 0,
+      "visual": "grocery"
+    },
+    {
+      "id": "home",
+      "label": "Home & Living",
+      "subtitle": "Textiles, lighting and décor",
+      "color": "#abaddf",
+      "x": -6.3,
+      "z": -7,
+      "visual": "home"
+    },
+    {
+      "id": "accessories",
+      "label": "Accessories",
+      "subtitle": "Watches, bags and daily carry",
+      "color": "#79cbc6",
+      "x": 6.4,
+      "z": -7,
+      "visual": "bag"
+    },
+    {
+      "id": "premium",
+      "label": "Premium Market",
+      "subtitle": "Members-only products",
+      "visual": "cpu",
+      "color": "#ebc574",
+      "x": 6.4,
+      "z": -12.8
+    }
+  ],
+  "products": [
+    {
+      "id": "in-cotton-kurta",
+      "name": "Cotton Block-Print Kurta",
+      "brand": "Jaipur collection",
+      "description": "A breathable straight-cut cotton kurta with an all-over block print.",
+      "roomId": "clothing",
+      "price": 89900,
+      "stock": 28,
+      "category": "Clothing",
+      "image": "/mall-photos/kurta.webp"
+    },
+    {
+      "id": "in-cotton-saree",
+      "name": "Handloom Cotton Saree",
+      "brand": "Bengal collection",
+      "description": "A lightweight cotton saree with a contrasting woven border.",
+      "roomId": "clothing",
+      "price": 169900,
+      "stock": 17,
+      "category": "Clothing",
+      "image": "/mall-photos/saree.webp"
+    },
+    {
+      "id": "in-chikankari-kurti",
+      "name": "Chikankari Kurti",
+      "brand": "Lucknow collection",
+      "description": "A long-sleeve kurti with floral embroidery and an easy fit.",
+      "roomId": "clothing",
+      "price": 129900,
+      "stock": 19,
+      "category": "Clothing",
+      "image": "/mall-photos/kurti.webp"
+    },
+    {
+      "id": "in-linen-blend-shirt",
+      "name": "Linen-Blend Shirt",
+      "brand": "Everyday India",
+      "description": "A relaxed button-up shirt for warm weather.",
+      "roomId": "clothing",
+      "price": 99900,
+      "stock": 22,
+      "category": "Clothing",
+      "image": "/mall-photos/shirt.webp"
+    },
+    {
+      "id": "in-printed-dupatta",
+      "name": "Printed Cotton Dupatta",
+      "brand": "Jaipur collection",
+      "description": "A printed cotton dupatta with a finished border.",
+      "roomId": "clothing",
+      "price": 44900,
+      "stock": 25,
+      "category": "Clothing",
+      "image": "/mall-photos/dupatta.webp"
+    },
+    {
+      "id": "in-boat-earbuds",
+      "name": "boAt Airdopes Earbuds",
+      "brand": "boAt",
+      "description": "True wireless earbuds with a folding pocket charging case.",
+      "roomId": "electronics",
+      "price": 149900,
+      "stock": 25,
+      "category": "Electronics",
+      "image": "/mall-photos/earbuds.webp"
+    },
+    {
+      "id": "in-noise-watch",
+      "name": "Noise ColorFit Smartwatch",
+      "brand": "Noise",
+      "description": "A fitness smartwatch with activity tracking and a colour display.",
+      "roomId": "electronics",
+      "price": 229900,
+      "stock": 14,
+      "category": "Electronics",
+      "image": "/mall-photos/smartwatch.webp"
+    },
+    {
+      "id": "in-portronics-charger",
+      "name": "Portronics USB-C Charger",
+      "brand": "Portronics",
+      "description": "Compact USB-C wall charger for compatible devices.",
+      "roomId": "electronics",
+      "price": 69900,
+      "stock": 31,
+      "category": "Electronics",
+      "image": "/mall-photos/charger.webp"
+    },
+    {
+      "id": "in-lava-smartphone",
+      "name": "Lava Smartphone",
+      "brand": "Lava",
+      "description": "An Android smartphone with dual SIM support.",
+      "roomId": "electronics",
+      "price": 999900,
+      "stock": 9,
+      "category": "Electronics",
+      "image": "/mall-photos/phone.webp"
+    },
+    {
+      "id": "in-zebronics-speaker",
+      "name": "Zebronics Bluetooth Speaker",
+      "brand": "Zebronics",
+      "description": "A rechargeable portable speaker for wireless audio.",
+      "roomId": "electronics",
+      "price": 129900,
+      "stock": 17,
+      "category": "Electronics",
+      "image": "/mall-photos/speaker.webp"
+    },
+    {
+      "id": "in-prestige-cooker",
+      "name": "Prestige Pressure Cooker, 3 L",
+      "brand": "Prestige",
+      "description": "A compact pressure cooker for everyday dal, rice, and vegetables.",
+      "roomId": "kitchen",
+      "price": 219900,
+      "stock": 16,
+      "category": "Kitchen",
+      "image": "/mall-photos/cooker.webp"
+    },
+    {
+      "id": "in-cast-iron-tawa",
+      "name": "Cast-Iron Roti Tawa",
+      "brand": "Indian Kitchen",
+      "description": "A flat pre-seasoned tawa for rotis, parathas, and dosas.",
+      "roomId": "kitchen",
+      "price": 109900,
+      "stock": 19,
+      "category": "Kitchen",
+      "image": "/mall-photos/tawa.webp"
+    },
+    {
+      "id": "in-steel-masala-dabba",
+      "name": "Stainless Steel Masala Dabba",
+      "brand": "Indian Kitchen",
+      "description": "A spice box with seven removable cups and a spoon.",
+      "roomId": "kitchen",
+      "price": 74900,
+      "stock": 24,
+      "category": "Kitchen",
+      "image": "/mall-photos/spices.webp"
+    },
+    {
+      "id": "in-milton-tiffin",
+      "name": "Milton Stainless Steel Tiffin",
+      "brand": "Milton",
+      "description": "A compact multi-container lunch box for packing meals.",
+      "roomId": "kitchen",
+      "price": 89900,
+      "stock": 20,
+      "category": "Kitchen",
+      "image": "/mall-photos/tiffin.webp"
+    },
+    {
+      "id": "in-steel-thali-set",
+      "name": "Stainless Steel Thali Set",
+      "brand": "Indian Kitchen",
+      "description": "A thali with matching bowls, tumbler, and spoon.",
+      "roomId": "kitchen",
+      "price": 119900,
+      "stock": 14,
+      "category": "Kitchen",
+      "image": "/mall-photos/thali.webp"
+    },
+    {
+      "id": "in-basmati-rice",
+      "name": "India Gate Basmati Rice, 1 kg",
+      "brand": "India Gate",
+      "description": "Long-grain basmati rice for biryani, pulao, and everyday meals.",
+      "roomId": "grocery",
+      "price": 18900,
+      "stock": 45,
+      "category": "Grocery",
+      "image": "/mall-photos/rice.webp"
+    },
+    {
+      "id": "in-tata-tea",
+      "name": "Tata Tea Gold, 500 g",
+      "brand": "Tata Tea",
+      "description": "A loose black tea blend for a morning cup of chai.",
+      "roomId": "grocery",
+      "price": 32900,
+      "stock": 34,
+      "category": "Grocery",
+      "image": "/mall-photos/tea.webp"
+    },
+    {
+      "id": "in-aashirvaad-atta",
+      "name": "Aashirvaad Whole Wheat Atta, 5 kg",
+      "brand": "Aashirvaad",
+      "description": "Whole wheat flour for rotis and parathas.",
+      "roomId": "grocery",
+      "price": 28900,
+      "stock": 31,
+      "category": "Grocery",
+      "image": "/mall-photos/atta.webp"
+    },
+    {
+      "id": "in-haldiram-bhujia",
+      "name": "Haldiram’s Aloo Bhujia, 200 g",
+      "brand": "Haldiram’s",
+      "description": "Crisp potato and gram flour sev with spices.",
+      "roomId": "grocery",
+      "price": 6500,
+      "stock": 52,
+      "category": "Grocery",
+      "image": "/mall-photos/bhujia.webp"
+    },
+    {
+      "id": "in-toor-dal",
+      "name": "Toor Dal, 1 kg",
+      "brand": "Indian Pantry",
+      "description": "Split pigeon peas for dal and sambar.",
+      "roomId": "grocery",
+      "price": 15900,
+      "stock": 28,
+      "category": "Grocery",
+      "image": "/mall-photos/dal.webp"
+    },
+    {
+      "id": "in-jaipuri-bedsheet",
+      "name": "Jaipuri Cotton Bedsheet",
+      "brand": "Jaipur collection",
+      "description": "A cotton double bedsheet with two matching pillow covers.",
+      "roomId": "home",
+      "price": 139900,
+      "stock": 15,
+      "category": "Home & Living",
+      "image": "/mall-photos/bedsheet.webp"
+    },
+    {
+      "id": "in-jute-floor-mat",
+      "name": "Braided Jute Floor Mat",
+      "brand": "Home collection",
+      "description": "A textured natural-fibre mat for the entryway.",
+      "roomId": "home",
+      "price": 69900,
+      "stock": 20,
+      "category": "Home & Living",
+      "image": "/mall-photos/mat.webp"
+    },
+    {
+      "id": "in-terracotta-diyas",
+      "name": "Terracotta Diyas, Set of 6",
+      "brand": "Home collection",
+      "description": "Hand-shaped clay diyas made for use with oil and a wick.",
+      "roomId": "home",
+      "price": 24900,
+      "stock": 31,
+      "category": "Home & Living",
+      "image": "/mall-photos/diya.webp"
+    },
+    {
+      "id": "in-brass-table-lamp",
+      "name": "Brass-Finish Table Lamp",
+      "brand": "Home collection",
+      "description": "A compact table lamp with a brass-finish base and textile shade.",
+      "roomId": "home",
+      "price": 179900,
+      "stock": 12,
+      "category": "Home & Living",
+      "image": "/mall-photos/lamp.webp"
+    },
+    {
+      "id": "in-cotton-cushion-covers",
+      "name": "Block-Print Cushion Covers",
+      "brand": "Jaipur collection",
+      "description": "Two printed cotton covers with concealed zip closures.",
+      "roomId": "home",
+      "price": 54900,
+      "stock": 22,
+      "category": "Home & Living",
+      "image": "/mall-photos/cushion.webp"
+    },
+    {
+      "id": "in-titan-watch",
+      "name": "Titan Analog Watch",
+      "brand": "Titan",
+      "description": "An analog wristwatch with a clean dial and an adjustable strap.",
+      "roomId": "accessories",
+      "price": 349900,
+      "stock": 11,
+      "category": "Accessories",
+      "image": "/mall-photos/watch.webp"
+    },
+    {
+      "id": "in-wildcraft-backpack",
+      "name": "Wildcraft Daypack",
+      "brand": "Wildcraft",
+      "description": "A daypack with an organiser pocket and water-bottle sleeve.",
+      "roomId": "accessories",
+      "price": 159900,
+      "stock": 16,
+      "category": "Accessories",
+      "image": "/mall-photos/backpack.webp"
+    },
+    {
+      "id": "in-jute-tote",
+      "name": "Printed Jute Tote",
+      "brand": "Everyday India",
+      "description": "A reusable jute carry bag with reinforced handles.",
+      "roomId": "accessories",
+      "price": 29900,
+      "stock": 32,
+      "category": "Accessories",
+      "image": "/mall-photos/tote.webp"
+    },
+    {
+      "id": "in-cotton-stole",
+      "name": "Woven Cotton Stole",
+      "brand": "Everyday India",
+      "description": "A lightweight woven stole with a fringed edge.",
+      "roomId": "clothing",
+      "price": 59900,
+      "stock": 24,
+      "category": "Clothing",
+      "image": "/mall-photos/dupatta.webp"
+    },
+    {
+      "id": "in-vegan-wallet",
+      "name": "Slim Card Wallet",
+      "brand": "Everyday India",
+      "description": "A slim wallet with card slots and a notes compartment.",
+      "roomId": "accessories",
+      "price": 49900,
+      "stock": 22,
+      "category": "Accessories",
+      "image": "/mall-photos/wallet.webp"
+    },
+    {
+      "id": "premium-macbook",
+      "name": "MacBook Pro 16-inch",
+      "description": "Professional laptop with M2 Pro chip, 16GB RAM, and 512GB SSD. Perfect for developers and content creators.",
+      "brand": "Apple",
+      "roomId": "premium",
+      "price": 24990000,
+      "stock": 8,
+      "category": "Premium Market",
+      "image": "/storefront-laptop.webp"
+    },
+    {
+      "id": "premium-sony",
+      "name": "Sony WH-1000XM5",
+      "description": "Premium noise-canceling headphones with 30-hour battery and crystal-clear calls.",
+      "brand": "Sony",
+      "roomId": "premium",
+      "price": 2999000,
+      "stock": 12,
+      "category": "Premium Market",
+      "image": "/storefront-headphones.webp"
+    }
+  ]
+}

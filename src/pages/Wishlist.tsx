@@ -4,11 +4,12 @@ import { Link } from 'react-router-dom';
 import { ProductCard } from '@/components/ProductCard';
 import { Button } from '@/components/ui/button';
 import { database, Product } from '@/lib/database';
-import { useAuth } from '@/contexts/AuthContext';
-import { Heart, ShoppingBag } from 'lucide-react';
+import { classicProduct, useCatalog, useCustomer } from '@/market/commerce';
+import { Heart } from 'lucide-react';
 
 const Wishlist: React.FC = () => {
-  const { user } = useAuth();
+  const { data: user } = useCustomer();
+  const catalog = useCatalog();
   const [wishlistProducts, setWishlistProducts] = useState<Product[]>([]);
   const [wishlistProductIds, setWishlistProductIds] = useState<string[]>([]);
 
@@ -16,14 +17,12 @@ const Wishlist: React.FC = () => {
     if (user) {
       const wishlist = database.getWishlist(user.id);
       const productIds = wishlist.map(item => item.productId);
-      const products = productIds
-        .map(id => database.getProductById(id))
-        .filter((product): product is Product => product !== null);
+      const products = (catalog.data?.products || []).filter(item => productIds.includes(item.id)).map(classicProduct);
       
       setWishlistProducts(products);
       setWishlistProductIds(productIds);
     }
-  }, [user]);
+  }, [user, catalog.data]);
 
   const handleToggleWishlist = (productId: string) => {
     if (!user) return;
@@ -34,7 +33,8 @@ const Wishlist: React.FC = () => {
       setWishlistProductIds(prev => prev.filter(id => id !== productId));
     } else {
       database.addToWishlist(user.id, productId);
-      const product = database.getProductById(productId);
+      const item = catalog.data?.products.find(value => value.id === productId);
+      const product = item && classicProduct(item);
       if (product) {
         setWishlistProducts(prev => [...prev, product]);
         setWishlistProductIds(prev => [...prev, productId]);

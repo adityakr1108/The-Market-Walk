@@ -1,390 +1,139 @@
-
-import React, { useState, useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ChevronRight, ListFilter, Search } from 'lucide-react';
 import { ProductCard } from '@/components/ProductCard';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Slider } from '@/components/ui/slider';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { database, Product } from '@/lib/database';
-import { useAuth } from '@/contexts/AuthContext';
-import { Search, Filter, ChevronDown, Star } from 'lucide-react';
+import { classicProduct, useCatalog } from '@/market/commerce';
 
-const Shop: React.FC = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuth();
-  const [products, setProducts] = useState<Product[]>([]);
-  const [filteredProducts, setFilteredProducts] = useState<Product[]>([]);
-  const searchFromUrl = searchParams.get('search') ?? '';
-  const [searchQuery, setSearchQuery] = useState(searchFromUrl);
-  const selectedCategory = searchParams.get('category') ?? 'all';
-  const [selectedBrand, setSelectedBrand] = useState('all');
-  const [priceRange, setPriceRange] = useState([0, 1000]);
-  const [minRating, setMinRating] = useState(0);
-  const [showInStock, setShowInStock] = useState(false);
-  const showPremiumOnly = searchParams.get('premium') === 'true';
-  const showTrendingOnly = searchParams.get('trending') === 'true';
-  const [sortBy, setSortBy] = useState('name');
-  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-  const [wishlist, setWishlist] = useState<string[]>([]);
+const sortOptions = [
+  { value: 'name', label: 'Name A–Z' },
+  { value: 'price-low', label: 'Price: low to high' },
+  { value: 'price-high', label: 'Price: high to low' },
+  { value: 'stock', label: 'Most in stock' },
+  { value: 'rating', label: 'Highest rated' },
+];
 
-  // Get unique categories and brands
-  const categories = [...new Set(products.map(p => p.category))];
-  const brands = [...new Set(products.map(p => p.brand))];
+export default function Shop() {
+  const catalog = useCatalog();
+  const [params, setParams] = useSearchParams();
+  const query = params.get('search') ?? '';
+  const [search, setSearch] = useState(query);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const category = params.get('category') ?? '';
+  const brand = params.get('brand') ?? '';
+  const minimum = params.get('min') ?? '';
+  const maximum = params.get('max') ?? '';
+  const stockOnly = params.get('stock') === 'true';
+  const premiumOnly = params.get('premium') === 'true';
+  const featuredOnly = params.get('trending') === 'true';
+  const rating = Number(params.get('rating') ?? 0);
+  const sort = params.get('sort') || 'name';
 
-  useEffect(() => {
-    setSearchQuery(searchFromUrl);
-  }, [searchFromUrl]);
+  useEffect(() => { setSearch(query); }, [query]);
 
-  useEffect(() => {
-    const allProducts = database.getProducts();
-    setProducts(allProducts);
-    
-    // Initialize price range based on actual products
-    if (allProducts.length > 0) {
-      const maxPrice = Math.max(...allProducts.map(p => p.price));
-      setPriceRange([0, Math.ceil(maxPrice)]);
+  function updateFilter(name: string, value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(name,value);
+    else next.delete(name);
+    setParams(next, { replace: true });
+  }
+
+  function resetFilters() {
+    setSearch('');
+    setParams({}, { replace: true });
+  }
+
+  function searchCatalog(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    updateFilter('search',search.trim());
+  }
+
+  const products = (catalog.data?.products ?? []).map(classicProduct);
+  const departments = catalog.data?.rooms ?? [];
+  const brands = [...new Set(products.map(product => product.brand).filter(Boolean))].sort();
+  const queryText = search.trim().toLocaleLowerCase();
+  const floorPrice = Math.max(0, Number(minimum) || 0);
+  const ceilingPrice = maximum && Number.isFinite(Number(maximum)) ? Math.max(0, Number(maximum)) : Infinity;
+  const hasReviews = products.some(product => product.reviewCount > 0);
+  const hasPremium = products.some(product => product.isPremiumExclusive);
+  const invalidRange = floorPrice > ceilingPrice;
+  const results = products.filter(product =>
+    (!category || category === product.category) &&
+    (!brand || brand === product.brand) &&
+    (!queryText || [product.name, product.description, product.brand, ...product.tags].some(value => value.toLocaleLowerCase().includes(queryText))) &&
+    (!stockOnly || product.inStock) && (!premiumOnly || product.isPremiumExclusive) &&
+    (!featuredOnly || product.isTrending) && (!hasReviews || product.rating >= rating) &&
+    product.price >= floorPrice && product.price <= ceilingPrice,
+  ).sort((a,b) => {
+    switch (sort) {
+      case 'price-low': return a.price - b.price;
+      case 'price-high': return b.price - a.price;
+      case 'stock': return b.stock - a.stock;
+      case 'rating': return b.rating - a.rating;
+      case 'newest': return b.id.localeCompare(a.id);
+      default: return a.name.localeCompare(b.name);
     }
+  });
+  const title = category || (premiumOnly ? 'Premium products' : featuredOnly ? 'Featured products' : 'Shop the catalog');
 
-    // Load wishlist
-    if (user) {
-      const userWishlist = database.getWishlist(user.id);
-      setWishlist(userWishlist.map(item => item.productId));
-    }
-  }, [user]);
-
-  useEffect(() => {
-    let filtered = [...products];
-
-    // Search filter
-    if (searchQuery) {
-      filtered = filtered.filter(product =>
-        product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        product.description.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        product.tags.some(tag => tag.toLowerCase().includes(searchQuery.toLowerCase()))
-      );
-    }
-
-    // Category filter
-    if (selectedCategory !== 'all') {
-      filtered = filtered.filter(product => product.category === selectedCategory);
-    }
-
-    // Brand filter
-    if (selectedBrand !== 'all') {
-      filtered = filtered.filter(product => product.brand === selectedBrand);
-    }
-
-    // Price range filter
-    filtered = filtered.filter(product => 
-      product.price >= priceRange[0] && product.price <= priceRange[1]
-    );
-
-    // Rating filter
-    if (minRating > 0) {
-      filtered = filtered.filter(product => product.rating >= minRating);
-    }
-
-    // Stock filter
-    if (showInStock) {
-      filtered = filtered.filter(product => product.inStock);
-    }
-
-    // Premium filter
-    if (showPremiumOnly) {
-      filtered = filtered.filter(product => product.isPremiumExclusive);
-    }
-
-    // Trending filter
-    if (showTrendingOnly) {
-      filtered = filtered.filter(product => product.isTrending);
-    }
-
-    // Hide premium products for non-premium users
-    if (!user?.isPremium) {
-      filtered = filtered.filter(product => !product.isPremiumExclusive);
-    }
-
-    // Sort
-    filtered.sort((a, b) => {
-      switch (sortBy) {
-        case 'price-low':
-          return a.price - b.price;
-        case 'price-high':
-          return b.price - a.price;
-        case 'rating':
-          return b.rating - a.rating;
-        case 'newest':
-          return b.id.localeCompare(a.id);
-        case 'stock':
-          return b.stock - a.stock;
-        default:
-          return a.name.localeCompare(b.name);
-      }
-    });
-
-    setFilteredProducts(filtered);
-  }, [products, searchQuery, selectedCategory, selectedBrand, priceRange, minRating, showInStock, showPremiumOnly, showTrendingOnly, sortBy, user]);
-
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    setShopParam('search', searchQuery.trim());
-  };
-
-  const setShopParam = (key: string, value: string) => {
-    const next = new URLSearchParams(searchParams);
-    if (value) next.set(key, value);
-    else next.delete(key);
-    setSearchParams(next);
-  };
-
-  const handleAddToWishlist = (productId: string) => {
-    if (!user) return;
-
-    if (wishlist.includes(productId)) {
-      database.removeFromWishlist(user.id, productId);
-      setWishlist(prev => prev.filter(id => id !== productId));
-    } else {
-      database.addToWishlist(user.id, productId);
-      setWishlist(prev => [...prev, productId]);
-    }
-  };
-
-  const resetFilters = () => {
-    setSearchQuery('');
-    setSelectedBrand('all');
-    setPriceRange([0, Math.ceil(Math.max(0, ...products.map(p => p.price)))]);
-    setMinRating(0);
-    setShowInStock(false);
-    setSortBy('name');
-    setSearchParams({});
-  };
-
-  const handleInStockChange = (checked: boolean | "indeterminate") => {
-    setShowInStock(checked === true);
-  };
-
-  const handlePremiumOnlyChange = (checked: boolean | "indeterminate") => {
-    setShopParam('premium', checked === true ? 'true' : '');
-  };
-
-  const handleTrendingOnlyChange = (checked: boolean | "indeterminate") => {
-    setShopParam('trending', checked === true ? 'true' : '');
-  };
-
-  return (
-    <div className="store-page">
-      <header className="store-title">
-        <h1>{selectedCategory === 'all' ? 'Shop the catalog' : selectedCategory}</h1>
-        <p>{showTrendingOnly ? 'Browse products marked as trending.' : 'Search, filter, and compare products across the store.'}</p>
-      </header>
-
-      <div className="grid gap-5 lg:grid-cols-[15rem_minmax(0,1fr)] xl:grid-cols-[17rem_minmax(0,1fr)]">
-        {/* Filters Sidebar */}
-        <aside>
-          <Button type="button" variant="outline" className="mb-3 w-full justify-between lg:hidden" aria-expanded={isFiltersOpen} aria-controls="catalog-filters" onClick={() => setIsFiltersOpen(value => !value)}>
-            <span className="inline-flex items-center gap-2"><Filter size={16} /> Filters</span> <ChevronDown size={15} />
-          </Button>
-          <Card id="catalog-filters" className={'galaxy-card lg:sticky lg:top-24 ' + (isFiltersOpen ? 'block' : 'hidden lg:block')}>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-white flex items-center">
-                  <Filter className="w-5 h-5 mr-2" />
-                  Filters
-                </CardTitle>
-                <Button variant="ghost" size="sm" onClick={resetFilters} className="text-galaxy-gold">
-                  Reset
-                </Button>
-              </div>
-            </CardHeader>
-            <CardContent className="space-y-6">
-              {/* Search */}
-              <div>
-                <Label className="text-white mb-2 block">Search</Label>
-                <form onSubmit={handleSearch} className="flex space-x-2">
-                  <Input
-                    type="text"
-                    placeholder="Search products..."
-                    className="cosmic-input flex-1"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                  />
-                  <Button type="submit" size="sm" className="btn-primary">
-                    <Search className="w-4 h-4" />
-                  </Button>
-                </form>
-              </div>
-
-              {/* Category */}
-              <div>
-                <Label className="text-white mb-2 block">Category</Label>
-                <Select value={selectedCategory} onValueChange={value => setShopParam('category', value === 'all' ? '' : value)}>
-                  <SelectTrigger className="cosmic-input">
-                    <SelectValue placeholder="Select category" />
-                  </SelectTrigger>
-                  <SelectContent className="galaxy-card border-galaxy-purple-light/20">
-                    <SelectItem value="all">All Categories</SelectItem>
-                    {categories.map(category => (
-                      <SelectItem key={category} value={category}>
-                        {category}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Brand */}
-              <div>
-                <Label className="text-white mb-2 block">Brand</Label>
-                <Select value={selectedBrand} onValueChange={setSelectedBrand}>
-                  <SelectTrigger className="cosmic-input">
-                    <SelectValue placeholder="Select brand" />
-                  </SelectTrigger>
-                  <SelectContent className="galaxy-card border-galaxy-purple-light/20">
-                    <SelectItem value="all">All Brands</SelectItem>
-                    {brands.map(brand => (
-                      <SelectItem key={brand} value={brand}>
-                        {brand}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* Price Range */}
-              <div>
-                <Label className="text-white mb-2 block">
-                  Price Range: ${priceRange[0]} - ${priceRange[1]}
-                </Label>
-                <Slider
-                  value={priceRange}
-                  onValueChange={setPriceRange}
-                  max={Math.max(...products.map(p => p.price))}
-                  step={10}
-                  className="mt-2"
-                />
-              </div>
-
-              {/* Minimum Rating */}
-              <div>
-                <Label className="text-white mb-2 block">Minimum Rating</Label>
-                <div className="flex space-x-2">
-                  {[1, 2, 3, 4, 5].map(rating => (
-                    <button
-                      key={rating}
-                      onClick={() => setMinRating(minRating === rating ? 0 : rating)}
-                      className={`p-1 rounded ${
-                        minRating >= rating ? 'text-galaxy-gold' : 'text-gray-400'
-                      }`}
-                    >
-                      <Star className="w-4 h-4 fill-current" />
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Checkboxes */}
-              <div className="space-y-3">
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="in-stock"
-                    checked={showInStock}
-                    onCheckedChange={handleInStockChange}
-                  />
-                  <Label htmlFor="in-stock" className="text-white">
-                    In Stock Only
-                  </Label>
-                </div>
-
-                <div className="flex items-center space-x-2">
-                  <Checkbox
-                    id="trending-only"
-                    checked={showTrendingOnly}
-                    onCheckedChange={handleTrendingOnlyChange}
-                  />
-                  <Label htmlFor="trending-only" className="text-white">
-                   Trending Only
-                  </Label>
-                </div>
-
-                {user?.isPremium && (
-                  <div className="flex items-center space-x-2">
-                    <Checkbox
-                      id="premium-only"
-                      checked={showPremiumOnly}
-                      onCheckedChange={handlePremiumOnlyChange}
-                    />
-                    <Label htmlFor="premium-only" className="text-galaxy-gold">
-                      {/* <Star className="w-4 h-4 inline mr-1" /> */}
-                      Premium Only
-                    </Label>
-                  </div>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </aside>
-
-        {/* Products Grid */}
-        <div className="min-w-0">
-          {/* Results Header */}
-          <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-5 gap-3 rounded-xl border border-border bg-card px-3 py-3 sm:px-4">
-            <div>
-              <p className="text-gray-400">
-                Showing {filteredProducts.length} of {products.filter(p => !p.isPremiumExclusive || user?.isPremium).length} products
-              </p>
+  return <div className="store-page classic-catalog">
+    <header className="classic-page-heading">
+      <nav className="classic-breadcrumb" aria-label="Breadcrumb"><Link to="/store">Home</Link><ChevronRight size={14} aria-hidden="true" />{category ? <><Link to="/shop">Shop</Link><ChevronRight size={14} aria-hidden="true" /><span aria-current="page">{category}</span></> : <span aria-current="page">Shop</span>}</nav>
+      <h1>{title}</h1>
+      <p>{departments.find(room => room.label === category)?.subtitle || 'Browse clothing, homewares, electronics and pantry essentials.'}</p>
+    </header>
+    <nav aria-label="Catalog departments" className="classic-category-tabs">
+      <button type="button" aria-pressed={!category} onClick={() => updateFilter('category','')}>All products</button>
+      {departments.map(room => <button type="button" key={room.id} aria-pressed={category === room.label} onClick={() => updateFilter('category',room.label)}>{room.label}</button>)}
+    </nav>
+    <div className="classic-catalog-layout">
+      <aside className="classic-filters">
+        <button className="classic-filters-toggle" type="button" aria-expanded={filtersOpen} aria-controls="catalog-filters" onClick={() => setFiltersOpen(open => !open)}><ListFilter size={17} aria-hidden="true" /> Filters</button>
+        <div id="catalog-filters" className={'classic-filter-box' + (filtersOpen ? ' is-open' : '')}>
+          <div className="classic-filter-heading"><h2>Filters</h2><button type="button" onClick={resetFilters}>Clear all</button></div>
+          <form onSubmit={searchCatalog} className="classic-catalog-search">
+            <label htmlFor="catalog-search">Search this catalog</label>
+            <div><input id="catalog-search" type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Product or brand" />
+              <button type="submit" aria-label="Search this catalog"><Search size={17} aria-hidden="true" /></button></div>
+          </form>
+          <label>Brand<select value={brand} onChange={event => updateFilter('brand',event.target.value)}>
+            <option value="">All brands</option>
+            {brands.map(value => <option key={value}>{value}</option>)}
+          </select></label>
+          <fieldset>
+            <legend>Price range (₹)</legend>
+            <div className="classic-number-range">
+              <label>Min<input type="number" min="0" value={minimum} onChange={event => updateFilter('min',event.target.value)} placeholder="0" /></label>
+              <label>Max<input type="number" min="0" value={maximum} onChange={event => updateFilter('max',event.target.value)} placeholder="Any" /></label>
             </div>
-            
-            <div className="flex items-center space-x-4">
-              <Label className="text-white">Sort by:</Label>
-              <Select value={sortBy} onValueChange={setSortBy}>
-                <SelectTrigger className="cosmic-input w-48">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent className="galaxy-card border-galaxy-purple-light/20">
-                  <SelectItem value="name">Name</SelectItem>
-                  <SelectItem value="price-low">Price: Low to High</SelectItem>
-                  <SelectItem value="price-high">Price: High to Low</SelectItem>
-                  <SelectItem value="rating">Highest Rated</SelectItem>
-                  <SelectItem value="newest">Newest</SelectItem>
-                  <SelectItem value="stock">Stock Level</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          {/* Products Grid */}
-          {filteredProducts.length > 0 ? (
-            <div className="grid grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-3 sm:gap-5">
-              {filteredProducts.map((product) => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  onAddToWishlist={handleAddToWishlist}
-                  isInWishlist={wishlist.includes(product.id)}
-                />
-              ))}
-            </div>
-          ) : (
-            <div className="store-empty">
-              <span className="store-empty-icon"><Search size={24} aria-hidden="true" /></span>
-              <h3 className="text-2xl font-semibold text-white mb-2">No products found</h3>
-              <p className="text-gray-400 mb-6">
-                Try adjusting your filters or search terms
-              </p>
-              <Button onClick={resetFilters} className="btn-primary">
-                Reset Filters
-              </Button>
-            </div>
-          )}
+            {invalidRange && <small role="alert">Maximum must be at least the minimum.</small>}
+          </fieldset>
+          {hasReviews && <label>Minimum rating<select value={rating} onChange={event => updateFilter('rating',event.target.value === '0' ? '' : event.target.value)}>
+            <option value="0">Any rating</option>
+            {[1,2,3,4,5].map(value => <option key={value} value={value}>{value} stars or more</option>)}
+          </select></label>}
+          <fieldset className="classic-checks">
+            <legend>Availability and offers</legend>
+            <label><input type="checkbox" checked={stockOnly} onChange={event => updateFilter('stock',event.target.checked ? 'true' : '')} /> In stock only</label>
+            <label><input type="checkbox" checked={featuredOnly} onChange={event => updateFilter('trending',event.target.checked ? 'true' : '')} /> Featured only</label>
+            {hasPremium && <label><input type="checkbox" checked={premiumOnly} onChange={event => updateFilter('premium',event.target.checked ? 'true' : '')} /> Premium only</label>}
+          </fieldset>
         </div>
-      </div>
+      </aside>
+      <section aria-label="Catalog results" className="classic-results">
+        <div className="classic-results-bar">
+          <p role="status">{catalog.isPending ? 'Loading products…' : `${results.length} of ${products.length} products`}</p>
+          <label>Sort by <select value={sort} onChange={event => updateFilter('sort',event.target.value === 'name' ? '' : event.target.value)}>
+            {sortOptions.filter(option => option.value !== 'rating' || hasReviews || sort === 'rating').map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+            {sort === 'newest' && <option value="newest">Newest</option>}
+          </select></label>
+        </div>
+        {catalog.error && <p className="classic-results-empty" role="alert">{catalog.error.message} <button type="button" onClick={() => void catalog.refetch()}>Try again</button></p>}
+        {!catalog.isPending && !catalog.error && !results.length && <div className="classic-results-empty"><h2>No products found</h2><p>Try another search or clear your filters.</p><button type="button" onClick={resetFilters}>Clear filters</button></div>}
+        <div className="classic-product-grid">
+          {results.map((product,index) => <ProductCard key={product.id} product={product} eagerImage={index < 3} />)}
+        </div>
+      </section>
     </div>
-  );
-};
-
-export default Shop;
+  </div>;
+}

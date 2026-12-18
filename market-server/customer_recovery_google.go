@@ -1,0 +1,107 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"net/url"
+	"os"
+	"regexp"
+	"strings"
+	"time"
+)
+
+var scriptDeploymentPath = regexp.MustCompile("^/macros/s/[A-Za-z0-9_-]+/exec$")
+
+func configuredRecoveryMailer() recoveryMailer {
+	endpoint := strings.TrimSpace(os.Getenv("MARKET_GOOGLE_SCRIPT_URL"))
+	secret := strings.TrimSpace(os.Getenv("MARKET_GOOGLE_SCRIPT_SECRET"))
+	if endpoint == "" && secret == "" {
+		return resendRecoveryMailer(os.Getenv("MARKET_RESEND_API_KEY"), os.Getenv("MARKET_RECOVERY_FROM"))
+	}
+	mailer := googleScriptRecoveryMailer(endpoint, secret, googleScriptRecoveryClient())
+	if mailer == nil {
+		log.Print("Google Apps Script recovery is disabled: check the deployment URL and shared secret.")
+	}
+	return mailer
+}
+
+func googleScriptRecoveryClient() *http.Client {
+	return &http.Client{
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			// Content Service redirects its response to Google. The signed POST stays at script.google.com.
+			if len(via) != 1 || req.Method != http.MethodGet ||
+				req.URL.Scheme != "https" || req.URL.Host != "script.googleusercontent.com" || req.URL.User != nil {
+				return http.ErrUseLastResponse
+			}
+			req.Header.Del("Referer")
+			return nil
+		},
+	}
+}
+
+func googleScriptRecoveryMailer(endpoint, secret string, client *http.Client) recoveryMailer {
+	u, err := url.Parse(endpoint)
+	if err != nil || u.Scheme != "https" || u.Host != "script.google.com" || u.User != nil ||
+		u.Fragment != "" || u.RawQuery != "" || u.ForceQuery || !scriptDeploymentPath.MatchString(u.EscapedPath()) ||
+		len(secret) < 32 {
+		return nil
+	}
+	return func(ctx context.Context, email, link string) error {
+		payload, err := json.Marshal(struct {
+			Email    string `json:"email"`
+			ResetURL string `json:"resetUrl"`
+			IssuedAt int64  `json:"issuedAt"`
+			Nonce    string `json:"nonce"`
+		}{email, link, time.Now().Unix(), hex.EncodeToString(randBytes(16))})
+		if err != nil {
+			return err
+		}
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write(payload)
+		body, err := json.Marshal(map[string]string{
+			"payload": string(payload), "signature": hex.EncodeToString(mac.Sum(nil)),
+		})
+		if err != nil {
+			return err
+		}
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+		if err != nil {
+			return err
+		}
+		req.Header.Set("Content-Type", "application/json")
+		res, err := client.Do(req)
+		if err != nil {
+			return errors.New("could not reach the Google Apps Script recovery relay")
+		}
+		defer res.Body.Close()
+		if res.StatusCode != http.StatusOK {
+			return fmt.Errorf("Google Apps Script recovery relay returned HTTP %d", res.StatusCode)
+		}
+		var result struct {
+			OK    bool
+			Error string
+		}
+		if err := json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&result); err != nil {
+			return errors.New("Google Apps Script recovery relay did not return JSON")
+		}
+		if result.OK {
+			return nil
+		}
+		switch result.Error {
+		case "unauthorized", "misconfigured", "bad_request", "duplicate", "relay_busy", "mail_quota", "mail_failed":
+			return fmt.Errorf("Google Apps Script recovery relay refused the request (%s)", result.Error)
+		default:
+			return errors.New("Google Apps Script recovery relay refused the request")
+		}
+	}
+}

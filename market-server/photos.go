@@ -67,7 +67,7 @@ func (a app) addPhotoRoutes(mux *http.ServeMux) {
 		}
 		hash := sha256.Sum256(output.Bytes())
 		id := hex.EncodeToString(hash[:])
-		_, err = a.store.db.ExecContext(r.Context(), "INSERT INTO product_photos VALUES (?,'image/jpeg',?) ON CONFLICT(id) DO NOTHING", id, output.Bytes())
+		_, err = a.store.db.ExecContext(r.Context(), "INSERT INTO product_photos VALUES ($1,'image/jpeg',$2) ON CONFLICT(id) DO NOTHING", id, output.Bytes())
 		if err != nil {
 			apiError(w, err)
 			return
@@ -82,7 +82,7 @@ func (a app) addPhotoRoutes(mux *http.ServeMux) {
 		}
 		var data []byte
 		var mime string
-		err := a.store.db.QueryRowContext(r.Context(), "SELECT mime,data FROM product_photos WHERE id=?", id).Scan(&mime, &data)
+		err := a.store.db.QueryRowContext(r.Context(), "SELECT mime,data FROM product_photos WHERE id=$1", id).Scan(&mime, &data)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return

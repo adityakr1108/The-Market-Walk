@@ -42,7 +42,7 @@ func (s *StoreDB) saveCatalogProduct(ctx context.Context, id string, edit catalo
 	defer tx.Rollback()
 	if strings.HasPrefix(image.Path, "/market-api/photos/") && image.Host == "" {
 		var present int
-		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM product_photos WHERE id=?", strings.TrimPrefix(image.Path, "/market-api/photos/")).Scan(&present); err != nil {
+		if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM product_photos WHERE id=$1", strings.TrimPrefix(image.Path, "/market-api/photos/")).Scan(&present); err != nil {
 			return Product{}, err
 		}
 		if present == 0 {
@@ -50,7 +50,7 @@ func (s *StoreDB) saveCatalogProduct(ctx context.Context, id string, edit catalo
 		}
 	}
 	var category string
-	if err = tx.QueryRowContext(ctx, "SELECT label FROM rooms WHERE id=?", edit.RoomID).Scan(&category); errors.Is(err, sql.ErrNoRows) {
+	if err = tx.QueryRowContext(ctx, "SELECT label FROM rooms WHERE id=$1", edit.RoomID).Scan(&category); errors.Is(err, sql.ErrNoRows) {
 		return Product{}, problem(http.StatusBadRequest, "Choose an existing department.")
 	}
 	if err != nil {
@@ -64,11 +64,11 @@ func (s *StoreDB) saveCatalogProduct(ctx context.Context, id string, edit catalo
 			return Product{}, err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO products (name,description,category,brand,image,price,stock,room_id,id,catalog_edited)
-			VALUES (?,?,?,?,?,?,?,?,?,1)`, p.Name, p.Description, p.Category, p.Brand, p.Image, p.Price, p.Stock, p.RoomID, p.ID)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,1)`, p.Name, p.Description, p.Category, p.Brand, p.Image, p.Price, p.Stock, p.RoomID, p.ID)
 	} else {
 		var result sql.Result
-		result, err = tx.ExecContext(ctx, `UPDATE products SET name=?,description=?,category=?,brand=?,image=?,price=?,stock=?,room_id=?,catalog_edited=1
-			WHERE id=? AND room_id IS NOT NULL AND archived=0`, p.Name, p.Description, p.Category, p.Brand, p.Image, p.Price, p.Stock, p.RoomID, p.ID)
+		result, err = tx.ExecContext(ctx, `UPDATE products SET name=$1,description=$2,category=$3,brand=$4,image=$5,price=$6,stock=$7,room_id=$8,catalog_edited=1
+			WHERE id=$9 AND room_id IS NOT NULL AND archived=0`, p.Name, p.Description, p.Category, p.Brand, p.Image, p.Price, p.Stock, p.RoomID, p.ID)
 		if err == nil {
 			err = requireCatalogRow(result)
 		}
@@ -113,7 +113,7 @@ func (a app) addCatalogRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /market-api/operator/products/{id}", save)
 	setArchived := func(archived bool) http.HandlerFunc {
 		return a.operatorRequired(func(w http.ResponseWriter, r *http.Request) {
-			result, err := a.store.db.ExecContext(r.Context(), "UPDATE products SET archived=? WHERE id=? AND room_id IS NOT NULL", archived, r.PathValue("id"))
+			result, err := a.store.db.ExecContext(r.Context(), "UPDATE products SET archived=$1 WHERE id=$2 AND room_id IS NOT NULL", archived, r.PathValue("id"))
 			if err == nil {
 				err = requireCatalogRow(result)
 			}

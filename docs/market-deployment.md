@@ -1,0 +1,45 @@
+# Deploy The Market Walk
+
+Cloudflare Pages serves the React frontend. Its Pages Function forwards `/market-api/*` to Render and preserves the same website address in the browser, including when the API sets a customer session cookie. Render runs only the Go API. Supabase PostgreSQL stores the catalog, accounts, orders, memberships, and uploaded product photos.
+
+## 1. Set up Supabase
+
+1. Create a separate Supabase project for The Market Walk.
+2. In **Connect**, copy the **Session pooler** connection string on port **5432**. Set `sslmode=verify-full` and `sslrootcert` to the location of the CA file downloaded from the project's database settings. Keep the connection string in server-side environment variables. [Supabase connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres) · [SSL configuration](https://supabase.com/docs/guides/database/psql)
+3. For a fresh store, let the first API startup seed the catalog. To retain existing SQLite data, import **before the first API startup**. Pause writes to SQLite, keep a backup, and set `DATABASE_URL` in the local shell using the CA file’s local path. The destination must be a fresh Market Walk schema.
+
+```powershell
+$env:DATABASE_URL = Read-Host -MaskInput "Supabase session pooler URL with local CA path"
+go run ./market-server import-sqlite market-data/galaxy.sqlite
+Remove-Item Env:DATABASE_URL
+```
+
+The import copies product records, stock, uploaded photos, accounts, orders, and payment history in one transaction. Existing customers can sign in with their current passwords. The source database is read-only during import, and the importer refuses a destination containing Market Walk data.
+
+## 2. Create the Render API service
+
+Use the repository root and the branch containing these changes. Create a **Web Service** with the **Go** runtime and choose Free if its limits fit the launch. [Render Go setup](https://render.com/docs/deploy-go-nethttp) · [Render Free services](https://render.com/docs/free)
+
+| Setting | Value |
+| --- | --- |
+| Build command | `go build -o market-api ./market-server` |
+| Start command | `./market-api` |
+| Health check path | `/market-api/health` |
+| `HOST` | `0.0.0.0` |
+| `MARKET_API_ONLY` | `1` |
+| `MARKET_PUBLIC_ORIGIN` | Your exact public **frontend** origin, such as `https://your-project.pages.dev`, with no trailing slash |
+| `MARKET_OPERATOR_TOKEN` | A new, random operator secret |
+| `DATABASE_URL` | The Supabase session pooler URL with `sslmode=verify-full&sslrootcert=/etc/secrets/supabase-ca.crt` |
+
+Upload the downloaded Supabase CA as a Render secret file named `supabase-ca.crt`. Let Render supply `PORT`. PostgreSQL and uploaded photos persist in Supabase, so the Render service uses no persistent disk. [Render environment variables and secret files](https://render.com/docs/configure-environment-variables)
+
+## 3. Create the Cloudflare Pages frontend
+
+1. In Cloudflare **Workers & Pages**, create a Pages project and connect the same GitHub repository. Select the branch with these changes.
+2. Set the framework to **React (Vite)**, build command to `npm run build`, and output directory to `dist`. Keep the repository root as the build root. [Pages build settings](https://developers.cloudflare.com/pages/configuration/build-configuration/)
+3. In **Settings → Variables and Secrets**, add the production variable `MARKET_API_ORIGIN` with the exact Render HTTPS origin, such as `https://your-api.onrender.com`, with no trailing slash. Deploy after saving it. [Pages Function bindings](https://developers.cloudflare.com/pages/functions/bindings/)
+4. If you change the public frontend domain, update `MARKET_PUBLIC_ORIGIN` on Render to match. Preview origins require their own API configuration.
+
+## 4. Verify checkout
+
+Open `/market-api/health` on the Pages URL and check for `{"status":"ok"}`. Open the mall at `/` and the classic shop at `/store`. Add an item, sign in, and place a test order. Refresh and verify the order appears under the customer account. Staff can confirm payment from the operator panel. The checkout remains a pay-at-counter flow.

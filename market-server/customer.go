@@ -40,8 +40,8 @@ func (a app) customer(r *http.Request) (Customer, error) {
 	}
 	key := sha256.Sum256([]byte(cookie.Value))
 	err = a.store.db.QueryRowContext(r.Context(), `SELECT c.id,c.name,c.email,c.mobile,c.premium,
- (SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=c.id ORDER BY rowid DESC LIMIT 2) WHERE paid_at IS NOT NULL)
- FROM customers c JOIN customer_sessions s ON s.customer_id=c.id WHERE s.hash=? AND s.expires>?`, key[:], time.Now().Unix()).Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders)
+ (SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=c.id ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL)
+ FROM customers c JOIN customer_sessions s ON s.customer_id=c.id WHERE s.hash=$1 AND s.expires>$2`, key[:], time.Now().Unix()).Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = problem(401, "Sign in to continue.")
 	}
@@ -58,16 +58,16 @@ func rotateSession(ctx context.Context, tx *sql.Tx, id string, previous *http.Co
 	raw := base64.RawURLEncoding.EncodeToString(randBytes(32))
 	sum := sha256.Sum256([]byte(raw))
 	now := time.Now().Unix()
-	if _, err := tx.ExecContext(ctx, "DELETE FROM customer_sessions WHERE expires<=?", now); err != nil {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM customer_sessions WHERE expires<=$1", now); err != nil {
 		return "", err
 	}
 	if previous != nil && len(previous.Value) == 43 {
 		old := sha256.Sum256([]byte(previous.Value))
-		if _, err := tx.ExecContext(ctx, "DELETE FROM customer_sessions WHERE hash=?", old[:]); err != nil {
+		if _, err := tx.ExecContext(ctx, "DELETE FROM customer_sessions WHERE hash=$1", old[:]); err != nil {
 			return "", err
 		}
 	}
-	_, err := tx.ExecContext(ctx, "INSERT INTO customer_sessions VALUES (?,?,?)", sum[:], id, now+sessionDuration)
+	_, err := tx.ExecContext(ctx, "INSERT INTO customer_sessions VALUES ($1,$2,$3)", sum[:], id, now+sessionDuration)
 	return raw, err
 }
 func randBytes(n int) []byte { b := make([]byte, n); rand.Read(b); return b }
@@ -157,7 +157,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 			return
 		}
 		defer tx.Rollback()
-		result, err := tx.ExecContext(r.Context(), "INSERT INTO customers(id,name,email,mobile,salt,password_hash) VALUES (?,?,?,?,?,?) ON CONFLICT(email) DO NOTHING", id, in.Name, in.Email, in.Mobile, salt, hash)
+		result, err := tx.ExecContext(r.Context(), "INSERT INTO customers(id,name,email,mobile,salt,password_hash) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT(email) DO NOTHING", id, in.Name, in.Email, in.Mobile, salt, hash)
 		if err == nil {
 			count, e := result.RowsAffected()
 			err = e
@@ -196,7 +196,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 		}
 		var id string
 		salt, hash := make([]byte, 16), make([]byte, 32)
-		err := a.store.db.QueryRowContext(r.Context(), "SELECT id,salt,password_hash FROM customers WHERE email=?", strings.ToLower(strings.TrimSpace(in.Email))).Scan(&id, &salt, &hash)
+		err := a.store.db.QueryRowContext(r.Context(), "SELECT id,salt,password_hash FROM customers WHERE email=$1", strings.ToLower(strings.TrimSpace(in.Email))).Scan(&id, &salt, &hash)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			apiError(w, err)
 			return
@@ -234,7 +234,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /market-api/customer/logout", func(w http.ResponseWriter, r *http.Request) {
 		if cookie, err := r.Cookie(sessionCookie); err == nil {
 			sum := sha256.Sum256([]byte(cookie.Value))
-			if _, err = a.store.db.ExecContext(r.Context(), "DELETE FROM customer_sessions WHERE hash=?", sum[:]); err != nil {
+			if _, err = a.store.db.ExecContext(r.Context(), "DELETE FROM customer_sessions WHERE hash=$1", sum[:]); err != nil {
 				apiError(w, err)
 				return
 			}
@@ -248,7 +248,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 			apiError(w, err)
 			return
 		}
-		rows, err := a.store.db.QueryContext(r.Context(), "SELECT "+receiptFields+" FROM orders WHERE customer_id=? ORDER BY rowid DESC LIMIT 100", c.ID)
+		rows, err := a.store.db.QueryContext(r.Context(), "SELECT "+receiptFields+" FROM orders WHERE customer_id=$1 ORDER BY order_seq DESC LIMIT 100", c.ID)
 		if err != nil {
 			apiError(w, err)
 			return
@@ -293,13 +293,13 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 			apiError(w, err)
 			return
 		}
-		_, err = a.store.db.ExecContext(r.Context(), "INSERT INTO memberships(customer_id,reference,amount) VALUES (?,?,?) ON CONFLICT(customer_id) DO NOTHING", c.ID, ref, premiumPrice)
+		_, err = a.store.db.ExecContext(r.Context(), "INSERT INTO memberships(customer_id,reference,amount) VALUES ($1,$2,$3) ON CONFLICT(customer_id) DO NOTHING", c.ID, ref, premiumPrice)
 		if err != nil {
 			apiError(w, err)
 			return
 		}
 		var m membership
-		err = a.store.db.QueryRowContext(r.Context(), "SELECT reference,amount,COALESCE(paid_at,'') FROM memberships WHERE customer_id=?", c.ID).Scan(&m.Reference, &m.Amount, &m.PaidAt)
+		err = a.store.db.QueryRowContext(r.Context(), "SELECT reference,amount,COALESCE(paid_at,'') FROM memberships WHERE customer_id=$1", c.ID).Scan(&m.Reference, &m.Amount, &m.PaidAt)
 		if err != nil {
 			apiError(w, err)
 			return
@@ -346,9 +346,24 @@ func (a app) confirmPayment(w http.ResponseWriter, r *http.Request, subscription
 	defer tx.Rollback()
 	now := time.Now().UTC().Format(time.RFC3339Nano)
 	var customer string
-	query := "UPDATE orders SET paid_at=COALESCE(paid_at,?) WHERE id=? AND customer_id IS NOT NULL RETURNING customer_id"
+	if a.store.postgres {
+		// Serialize payment confirmations for one customer before evaluating their latest paid orders.
+		account := "SELECT customer_id FROM orders WHERE id=$1"
+		if subscription {
+			account = "SELECT customer_id FROM memberships WHERE reference=$1"
+		}
+		err := tx.QueryRowContext(ctx, "SELECT id FROM customers WHERE id=("+account+") FOR NO KEY UPDATE", id).Scan(&customer)
+		if errors.Is(err, sql.ErrNoRows) {
+			err = problem(404, "Payment reference not found.")
+		}
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+	}
+	query := "UPDATE orders SET paid_at=COALESCE(paid_at,$1) WHERE id=$2 AND customer_id IS NOT NULL RETURNING customer_id"
 	if subscription {
-		query = "UPDATE memberships SET paid_at=COALESCE(paid_at,?) WHERE reference=? RETURNING customer_id"
+		query = "UPDATE memberships SET paid_at=COALESCE(paid_at,$1) WHERE reference=$2 RETURNING customer_id"
 	}
 	err = tx.QueryRowContext(ctx, query, now, id).Scan(&customer)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -356,10 +371,10 @@ func (a app) confirmPayment(w http.ResponseWriter, r *http.Request, subscription
 	}
 	if err == nil {
 		if subscription {
-			_, err = tx.ExecContext(ctx, "UPDATE customers SET premium=1 WHERE id=?", customer)
+			_, err = tx.ExecContext(ctx, "UPDATE customers SET premium=1 WHERE id=$1", customer)
 		} else {
-			_, err = tx.ExecContext(ctx, `UPDATE customers SET premium=1 WHERE id=? AND 2=(
-    SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=? ORDER BY rowid DESC LIMIT 2) WHERE paid_at IS NOT NULL)`, customer, customer)
+			_, err = tx.ExecContext(ctx, `UPDATE customers SET premium=1 WHERE id=$1 AND 2=(
+    SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=$2 ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL)`, customer, customer)
 		}
 	}
 	if err == nil {

@@ -69,17 +69,43 @@ export function CustomerAccess({ create = true }: { create?: boolean }) {
   </form>;
 }
 
+// Keep this estimate in sync with resetPasswordScore in customer_recovery.go.
+function resetPasswordScore(password: string) {
+  const characters = Array.from(password);
+  if (characters.length < 8 || characters.length > 16) return 0;
+  if (/password|passw0rd|qwerty|123456|letmein|changeme|welcome/i.test(password)) return 1;
+
+  const groups = [/[\p{Ll}\p{Lo}]/u, /\p{Lu}/u, /\p{N}/u, /[\p{P}\p{S}]/u]
+    .filter(group => group.test(password)).length;
+  const distinct = new Set(characters).size;
+  if (characters.length >= 12 && distinct >= 8 && groups >= 3) return 3;
+  if (distinct >= 6 && (groups >= 2 || characters.length >= 12)) return 2;
+  return 1;
+}
+
+const strengthLabels = ['', 'Weak', 'Moderate', 'Strong'];
+const strengthColors = ['', 'bg-red-500', 'bg-amber-500', 'bg-emerald-600'];
+
 function ResetPassword({ token }: { token: string }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const strength = resetPasswordScore(newPassword);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
     const fields = new FormData(event.currentTarget);
     const password = String(fields.get('password') || '');
+    const score = resetPasswordScore(password);
+    if (score < 2) {
+      setError(score === 0
+        ? 'Use a password with 8 to 16 characters.'
+        : 'Choose a moderate or strong password. Avoid common words and repeated characters.');
+      return;
+    }
     if (password !== fields.get('confirmPassword')) {
       setError('The passwords do not match.');
       return;
@@ -97,9 +123,22 @@ function ResetPassword({ token }: { token: string }) {
 
   return <form className="space-y-3" onSubmit={submit}>
     <h3 className="font-semibold">Choose a new password</h3>
-    <p className="text-sm text-muted-foreground">Use at least 15 characters.</p>
-    <label className="block space-y-1"><span>New password</span><Input name="password" type="password" autoComplete="new-password" minLength={15} maxLength={128} required /></label>
-    <label className="block space-y-1"><span>Confirm new password</span><Input name="confirmPassword" type="password" autoComplete="new-password" minLength={15} maxLength={128} required /></label>
+    <p id="reset-password-length" className="text-sm text-muted-foreground">Use 8 to 16 characters. Choose a moderate or strong password.</p>
+    <label className="block space-y-1">
+      <span>New password</span>
+      <Input name="password" type="password" autoComplete="new-password" required
+        aria-describedby="reset-password-length reset-password-strength"
+        value={newPassword} onChange={event => { setNewPassword(event.target.value); setError(''); }} />
+    </label>
+    <div className="space-y-1">
+      <div aria-hidden="true" className="grid grid-cols-3 gap-1">
+        {[1, 2, 3].map(level => <span key={level} className={'h-1.5 rounded-full ' + (level <= strength ? strengthColors[strength] : 'bg-border')} />)}
+      </div>
+      <p id="reset-password-strength" aria-live="polite" className="text-sm text-muted-foreground">
+        {strength ? 'Password strength · ' + strengthLabels[strength] : 'Strength is shown for 8 to 16 characters.'}
+      </p>
+    </div>
+    <label className="block space-y-1"><span>Confirm new password</span><Input name="confirmPassword" type="password" autoComplete="new-password" required /></label>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <Button className="w-full" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</Button>
     <Link className="block text-sm underline" replace to="/profile">Back to sign in</Link>

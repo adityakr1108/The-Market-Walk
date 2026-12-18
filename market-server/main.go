@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"mime"
@@ -27,6 +28,7 @@ type app struct {
 	publicOrigin      *url.URL
 	secureCookies     bool
 	sendRecoveryEmail recoveryMailer
+	notifyCustomer    func(customerMail)
 }
 
 func jsonResponse(w http.ResponseWriter, status int, data any) {
@@ -151,6 +153,11 @@ func (a app) handler() http.Handler {
 		status := http.StatusOK
 		if created {
 			status = http.StatusCreated
+			if a.notifyCustomer != nil {
+				a.notifyCustomer(customerMail{Kind: "order", Email: customer.Email,
+					OrderNumber: receipt.Number, OrderTotal: fmt.Sprintf("%s %d.%02d", receipt.Currency, receipt.Total/100, receipt.Total%100),
+					PaymentMethod: receipt.Method})
+			}
 		}
 		jsonResponse(w, status, receipt)
 	})
@@ -333,8 +340,9 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.db.Close()
+	recoveryMailer, notifyCustomer := configuredCustomerMailers()
 	server := &http.Server{Addr: net.JoinHostPort(env("HOST", "127.0.0.1"), env("PORT", "4070")),
-		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: configuredRecoveryMailer()}.handler(),
+		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: recoveryMailer, notifyCustomer: notifyCustomer}.handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 45 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

@@ -19,7 +19,9 @@ func TestStorefrontBrowserAndCheckoutGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := app{store: store, dist: t.TempDir(), operator: "test-staff-key", publicOrigin: origin}.handler()
+	var emails []customerMail
+	handler := app{store: store, dist: t.TempDir(), operator: "test-staff-key", publicOrigin: origin,
+		notifyCustomer: func(message customerMail) { emails = append(emails, message) }}.handler()
 
 	request := func(method, path, body, origin, fetchSite string, cookie *http.Cookie, expected int) *httptest.ResponseRecorder {
 		t.Helper()
@@ -57,6 +59,10 @@ func TestStorefrontBrowserAndCheckoutGuards(t *testing.T) {
 	request("POST", register, credentials, "https://other.example", "", nil, 403)
 	request("POST", register, credentials, "", "same-site", nil, 403)
 	created := request("POST", register, credentials, public, "same-origin", nil, 201)
+	if len(emails) != 1 || emails[0] != (customerMail{Kind: "welcome", Email: "test@example.test"}) {
+		t.Fatal("successful registration must generate one welcome email")
+	}
+	request("POST", register, credentials, public, "same-origin", nil, 409)
 	cookies := created.Result().Cookies()
 	if len(cookies) != 2 || cookies[1].Path != "/" || cookies[1].MaxAge >= 0 {
 		t.Fatal("registration did not clear the legacy root cookie")
@@ -105,6 +111,11 @@ func TestStorefrontBrowserAndCheckoutGuards(t *testing.T) {
 		t.Fatal("incorrect counter receipt")
 	}
 	replay := request("POST", "/market-api/orders", order, public, "same-origin", next, 200)
+	expectedEmail := customerMail{Kind: "order", Email: "test@example.test", OrderNumber: receipt.Number,
+		OrderTotal: "INR 159.00", PaymentMethod: "counter"}
+	if len(emails) != 2 || emails[1] != expectedEmail {
+		t.Fatalf("completed checkout and replay must generate only one order email, got %v", emails)
+	}
 	var again Receipt
 	if err := json.Unmarshal(replay.Body.Bytes(), &again); err != nil || again.ID != receipt.ID {
 		t.Fatal("checkout replay created a different receipt")

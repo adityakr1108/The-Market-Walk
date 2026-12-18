@@ -69,7 +69,10 @@ func TestCustomerEmailRecovery(t *testing.T) {
 			t.Fatal("reset was not delivered to the account inbox with the storefront fragment link")
 		}
 		token := strings.TrimPrefix(link.Fragment, "reset=")
-		const newPassword = "four long words make a passphrase"
+		for _, weak := range []string{"AB3!xyz", "password12!", "Market@12WalkXYZq"} {
+			request("POST", customer+"/recovery/complete", map[string]string{"token": token, "password": weak}, cookie, 400)
+		}
+		const newPassword = "River!7q"
 		reset := map[string]string{"token": token, "password": newPassword}
 		request("POST", customer+"/recovery/complete", reset, cookie, 200)
 		request("POST", customer+"/recovery/complete", reset, nil, 400)

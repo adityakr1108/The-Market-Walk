@@ -186,6 +186,9 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 			return
 		}
 		a.setCustomerCookie(w, r, session, sessionDuration)
+		if a.notifyCustomer != nil {
+			a.notifyCustomer(customerMail{Kind: "welcome", Email: in.Email})
+		}
 		jsonResponse(w, 201, map[string]any{"password": password, "customer": Customer{ID: id, Name: in.Name, Email: in.Email, Mobile: in.Mobile}})
 	})
 	mux.HandleFunc("POST /market-api/customer/login", func(w http.ResponseWriter, r *http.Request) {

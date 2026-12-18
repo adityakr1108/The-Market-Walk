@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { clearBasket, customerKey, jsonBody, useBasket, useCatalog, useCustomer } from './commerce';
 import { marketRequest, MarketRequestError } from './marketTypes';
-import type { MarketQuote, Receipt } from './marketTypes';
+import type { Fulfillment, MarketQuote, Receipt } from './marketTypes';
 
 export function useCheckout() {
   const client = useQueryClient();
@@ -14,6 +14,7 @@ export function useCheckout() {
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [fulfillment, setFulfillment] = useState<Fulfillment>({ pin: '', address: '', coupon: '' });
   const placing = useRef(false);
   const units = Object.entries(basket.units);
   const lineItems = units.flatMap(([id, quantity]) => {
@@ -31,11 +32,11 @@ export function useCheckout() {
     const abort = new AbortController();
     setProblem('');
     const items = Object.entries(basket.units).map(([productId, quantity]) => ({ productId, quantity }));
-    marketRequest<MarketQuote>('quote', { ...jsonBody({ key, items }), signal: abort.signal })
+    marketRequest<MarketQuote>('quote', { ...jsonBody({ key, items, fulfillment: { pin: fulfillment.pin, coupon: fulfillment.coupon } }), signal: abort.signal })
       .then(result => { if (!abort.signal.aborted) setQuote({ value: result, customerId, revision }); })
       .catch(error => { if (!abort.signal.aborted) setProblem(error.message); });
     return () => abort.abort();
-  }, [basket, customerId, key, revision, customer?.premium]);
+  }, [basket, customerId, key, revision, customer?.premium, fulfillment]);
 
   async function checkout() {
     if (!customer || !current || placing.current || missing?.length) return;
@@ -47,7 +48,8 @@ export function useCheckout() {
         key,
         items: lineItems.map(({ product, quantity }) => ({ productId: product.id, quantity })),
         expectedTotal: current.total,
-        method: 'counter',
+        method: fulfillment.pin ? 'cod' : 'counter',
+        fulfillment,
       }));
       setReceipt(result);
       clearBasket(key);
@@ -67,6 +69,7 @@ export function useCheckout() {
     }
   }
 
-  return { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout,
+  return { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout, fulfillment,
+    applyFulfillment: (details: Fulfillment) => { setFulfillment(details); setRevision(value => value + 1); },
     refreshQuote: () => setRevision(value => value + 1) };
 }

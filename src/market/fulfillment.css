@@ -1,0 +1,12 @@
+.market-fulfillment { display: grid; gap: .65rem; border: 1px solid currentColor; border-color: color-mix(in srgb, currentColor 25%, transparent); border-radius: .55rem; padding: .7rem; min-width: 0; }
+.market-fulfillment legend { padding-inline: .25rem; font-weight: 650; }
+.market-fulfillment p, .market-delivery-details p { font-size: .83rem; }
+.market-fulfillment > label { display: grid; gap: .25rem; font-size: .86rem; }
+.market-fulfillment :is(input:not([type=radio]),textarea) { padding: .45rem .55rem; border: 1px solid color-mix(in srgb, currentColor 35%, transparent); border-radius: .35rem; color: inherit; background: transparent; min-width: 0; }
+.market-fulfillment-options, .market-fulfillment-options label { display: flex; flex-wrap: wrap; gap: .4rem .8rem; align-items: center; }
+.market-fulfillment-apply { justify-self: start; padding: .35rem .55rem; border: 1px solid color-mix(in srgb,currentColor 40%,transparent); border-radius: .35rem; }
+.market-fulfillment-apply:disabled { opacity: .55; }
+.market-price-breakdown { display: grid; gap: .4rem; margin-block: .45rem; font-size: .91rem; }
+.market-price-breakdown div { display: flex; justify-content: space-between; gap: 1rem; }
+.market-price-breakdown div:last-child { border-top: 1px solid color-mix(in srgb,currentColor 28%,transparent); padding-top: .5rem; font-weight: 700; }
+.market-delivery-details { margin-block: .45rem; overflow-wrap: anywhere; }

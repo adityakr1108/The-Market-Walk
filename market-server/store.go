@@ -52,13 +52,16 @@ type BasketItem struct {
 }
 
 type Basket struct {
-	Key           string       `json:"key"`
-	Items         []BasketItem `json:"items"`
-	ExpectedTotal *int64       `json:"expectedTotal,omitempty"`
-	Method        string       `json:"method,omitempty"`
-	Tendered      *int64       `json:"tendered,omitempty"`
-	CustomerID    string       `json:"-"`
-	Premium       bool         `json:"-"`
+	Key           string             `json:"key"`
+	Items         []BasketItem       `json:"items"`
+	ExpectedTotal *int64             `json:"expectedTotal,omitempty"`
+	Method        string             `json:"method,omitempty"`
+	Tendered      *int64             `json:"tendered,omitempty"`
+	CustomerID    string             `json:"-"`
+	Premium       bool               `json:"-"`
+	Fulfillment   FulfillmentRequest `json:"fulfillment"`
+	Recipient     string             `json:"-"`
+	Mobile        string             `json:"-"`
 }
 
 type Line struct {
@@ -71,24 +74,27 @@ type Line struct {
 }
 
 type Quote struct {
-	Key      string `json:"key"`
-	Total    int64  `json:"total"`
-	Currency string `json:"currency"`
-	Items    []Line `json:"items"`
+	Key      string       `json:"key"`
+	Total    int64        `json:"total"`
+	Currency string       `json:"currency"`
+	Items    []Line       `json:"items"`
+	Pricing  OrderPricing `json:"pricing"`
 }
 
 type Receipt struct {
-	ID            string `json:"id"`
-	Number        string `json:"number,omitempty"`
-	Total         int64  `json:"total"`
-	Currency      string `json:"currency"`
-	CreatedAt     string `json:"createdAt"`
-	Method        string `json:"method,omitempty"`
-	Tendered      int64  `json:"tendered"`
-	Change        int64  `json:"change"`
-	Items         []Line `json:"items"`
-	PaidAt        string `json:"paidAt,omitempty"`
-	CustomerOrder bool   `json:"customerOrder,omitempty"`
+	ID             string       `json:"id"`
+	Number         string       `json:"number,omitempty"`
+	Total          int64        `json:"total"`
+	Currency       string       `json:"currency"`
+	CreatedAt      string       `json:"createdAt"`
+	Method         string       `json:"method,omitempty"`
+	Tendered       int64        `json:"tendered"`
+	Change         int64        `json:"change"`
+	Items          []Line       `json:"items"`
+	PaidAt         string       `json:"paidAt,omitempty"`
+	CustomerOrder  bool         `json:"customerOrder,omitempty"`
+	Pricing        OrderPricing `json:"pricing"`
+	DeliveryStatus string       `json:"deliveryStatus,omitempty"`
 }
 
 type StoreDB struct {
@@ -166,9 +172,12 @@ func (s *StoreDB) migrate(seedCatalog bool) error {
 	CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, mobile TEXT NOT NULL, salt BYTEA NOT NULL, password_hash BYTEA NOT NULL, premium INTEGER NOT NULL DEFAULT 0);
 	CREATE TABLE IF NOT EXISTS customer_sessions (hash BYTEA PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), expires BIGINT NOT NULL);
 	CREATE TABLE IF NOT EXISTS customer_password_resets (customer_id TEXT PRIMARY KEY REFERENCES customers(id) ON DELETE CASCADE, token_hash BYTEA NOT NULL UNIQUE, expires BIGINT NOT NULL, retry_at BIGINT NOT NULL);
+	CREATE TABLE IF NOT EXISTS operator_sessions (hash BYTEA PRIMARY KEY, expires BIGINT NOT NULL);
 	CREATE TABLE IF NOT EXISTS memberships (customer_id TEXT PRIMARY KEY REFERENCES customers(id), reference TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, paid_at TEXT);
 	CREATE TABLE IF NOT EXISTS product_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BYTEA NOT NULL);
 	CREATE TABLE IF NOT EXISTS market_counters (name TEXT PRIMARY KEY, value BIGINT NOT NULL);
+	CREATE TABLE IF NOT EXISTS delivery_zones (prefix TEXT PRIMARY KEY, fee BIGINT NOT NULL, days INTEGER NOT NULL, active INTEGER NOT NULL);
+	CREATE TABLE IF NOT EXISTS market_coupons (code TEXT PRIMARY KEY, kind TEXT NOT NULL, value BIGINT NOT NULL, minimum BIGINT NOT NULL, active INTEGER NOT NULL);
 	`)
 	if err != nil {
 		return err
@@ -185,6 +194,8 @@ func (s *StoreDB) migrate(seedCatalog bool) error {
 		{"orders", "customer_id", "TEXT REFERENCES customers(id)"},
 		{"orders", "paid_at", "TEXT"},
 		{"orders", "order_seq", "BIGINT"},
+		{"orders", "order_pricing", "TEXT NOT NULL DEFAULT '{}'"},
+		{"orders", "delivery_status", "TEXT NOT NULL DEFAULT ''"},
 	} {
 		if s.postgres {
 			if _, err := tx.Exec("ALTER TABLE " + column.table + " ADD COLUMN IF NOT EXISTS " + column.name + " " + column.kind); err != nil {
@@ -323,13 +334,26 @@ func quote(ctx context.Context, q Querier, b Basket, lockProducts bool) (Quote, 
 		result.Total += subtotal
 		result.Items = append(result.Items, Line{p.ID, p.Name, item.Quantity, p.Price, subtotal, p.Stock})
 	}
+	pricing, err := orderPricing(ctx, q, b.Fulfillment, result.Total)
+	if err != nil {
+		return Quote{}, err
+	}
+	result.Pricing = pricing
+	result.Total = pricing.Subtotal - pricing.Discount + pricing.DeliveryFee
 	return result, nil
 }
 
-const receiptFields = "id,COALESCE(receipt_no,''),total,currency,created_at,method,tendered,cash_change,COALESCE(paid_at,''),customer_id IS NOT NULL"
+const receiptFields = "id,COALESCE(receipt_no,''),total,currency,created_at,method,tendered,cash_change,COALESCE(paid_at,''),customer_id IS NOT NULL,order_pricing,delivery_status"
 
 func readReceipt(row scanner) (r Receipt, err error) {
-	err = row.Scan(&r.ID, &r.Number, &r.Total, &r.Currency, &r.CreatedAt, &r.Method, &r.Tendered, &r.Change, &r.PaidAt, &r.CustomerOrder)
+	var details string
+	err = row.Scan(&r.ID, &r.Number, &r.Total, &r.Currency, &r.CreatedAt, &r.Method, &r.Tendered, &r.Change, &r.PaidAt, &r.CustomerOrder, &details, &r.DeliveryStatus)
+	if err == nil {
+		err = json.Unmarshal([]byte(details), &r.Pricing)
+	}
+	if details == "{}" {
+		r.Pricing.Subtotal = r.Total
+	}
 	return
 }
 
@@ -366,6 +390,14 @@ func (s *StoreDB) checkout(ctx context.Context, b Basket) (Receipt, bool, error)
 	if err := validateBasket(b); err != nil {
 		return Receipt{}, false, err
 	}
+	b.Fulfillment.normalize()
+	if b.Method == "cod" {
+		if !pinPattern.MatchString(b.Fulfillment.PIN) || len(b.Fulfillment.Address) < 10 || len(b.Fulfillment.Address) > 400 {
+			return Receipt{}, false, problem(400, "Enter a complete delivery address and a valid PIN.")
+		}
+	} else if b.Fulfillment.PIN != "" || b.Fulfillment.Address != "" {
+		return Receipt{}, false, problem(400, "Choose delivery to use a delivery address.")
+	}
 	sort.Slice(b.Items, func(i, j int) bool { return b.Items[i].ProductID < b.Items[j].ProductID })
 	// Use the existing pair format so checkout keys also survive the server migration.
 	items := make([][2]any, 0, len(b.Items))
@@ -398,6 +430,9 @@ func (s *StoreDB) checkout(ctx context.Context, b Basket) (Receipt, bool, error)
 		if err != nil {
 			return Receipt{}, false, err
 		}
+		if r.Pricing.FulfillmentRequest != b.Fulfillment || r.Method != b.Method {
+			return Receipt{}, false, problem(409, "That checkout key already has different delivery or discount details.")
+		}
 		r.Items, err = getLines(ctx, tx, r.ID)
 		return r, false, err
 	}
@@ -419,7 +454,7 @@ func (s *StoreDB) checkout(ctx context.Context, b Basket) (Receipt, bool, error)
 	}
 	var tendered, change int64
 	switch b.Method {
-	case "counter":
+	case "counter", "cod":
 		if b.Tendered != nil {
 			return Receipt{}, false, problem(http.StatusBadRequest, "Amount received is only used for cash.")
 		}
@@ -443,8 +478,17 @@ func (s *StoreDB) checkout(ctx context.Context, b Basket) (Receipt, bool, error)
 		return Receipt{}, false, err
 	}
 	number := fmt.Sprintf("MW-%s-%06d", now.In(time.FixedZone("IST", 19800)).Format("20060102"), index)
-	if _, err = tx.ExecContext(ctx, `INSERT INTO orders(id,checkout_key,basket,total,created_at,currency,method,tendered,cash_change,customer_id,order_seq,receipt_no)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`, id, b.Key, string(snapshot), q.Total, utc, currency, b.Method, tendered, change, b.CustomerID, index, number); err != nil {
+	status := ""
+	if b.Method == "cod" {
+		status = "pending"
+		q.Pricing.Recipient, q.Pricing.Mobile = b.Recipient, b.Mobile
+	}
+	pricing, err := json.Marshal(q.Pricing)
+	if err != nil {
+		return Receipt{}, false, err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO orders(id,checkout_key,basket,total,created_at,currency,method,tendered,cash_change,customer_id,order_seq,receipt_no,order_pricing,delivery_status)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`, id, b.Key, string(snapshot), q.Total, utc, currency, b.Method, tendered, change, b.CustomerID, index, number, string(pricing), status); err != nil {
 		return Receipt{}, false, err
 	}
 	for _, line := range q.Items {
@@ -470,5 +514,5 @@ func (s *StoreDB) checkout(ctx context.Context, b Basket) (Receipt, bool, error)
 	if err = tx.Commit(); err != nil {
 		return Receipt{}, false, err
 	}
-	return Receipt{ID: id, Number: number, Total: q.Total, Currency: currency, CreatedAt: utc, Method: b.Method, Tendered: tendered, Change: change, Items: lines}, true, nil
+	return Receipt{ID: id, Number: number, Total: q.Total, Currency: currency, CreatedAt: utc, Method: b.Method, Tendered: tendered, Change: change, Items: lines, Pricing: q.Pricing, DeliveryStatus: status}, true, nil
 }

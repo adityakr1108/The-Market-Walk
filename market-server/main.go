@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"crypto/subtle"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -22,6 +21,8 @@ import (
 type app struct {
 	store             *StoreDB
 	operator          string
+	adminUsername     string
+	adminPassword     string
 	dist              string
 	publicOrigin      *url.URL
 	secureCookies     bool
@@ -69,22 +70,13 @@ func decode(w http.ResponseWriter, r *http.Request, out any) error {
 	return nil
 }
 
-func (a app) operatorRequired(next http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		expected := "Bearer " + a.operator
-		if a.operator == "" || subtle.ConstantTimeCompare([]byte(expected), []byte(r.Header.Get("Authorization"))) != 1 {
-			apiError(w, problem(http.StatusUnauthorized, "A valid market operator token is required."))
-			return
-		}
-		next(w, r)
-	}
-}
-
 func (a app) handler() http.Handler {
 	mux := http.NewServeMux()
+	a.addOperatorAuthRoutes(mux)
 	a.addCatalogRoutes(mux)
 	a.addCustomerRoutes(mux)
 	a.addPhotoRoutes(mux)
+	a.addFulfillmentRoutes(mux)
 	mux.HandleFunc("GET /market-api/health", func(w http.ResponseWriter, r *http.Request) {
 		if err := a.store.db.PingContext(r.Context()); err != nil {
 			apiError(w, err)
@@ -146,8 +138,9 @@ func (a app) handler() http.Handler {
 			return
 		}
 		b.CustomerID, b.Premium = customer.ID, customer.Premium
-		if b.Method != "counter" {
-			apiError(w, problem(http.StatusBadRequest, "Payment is confirmed by staff at the counter."))
+		b.Recipient, b.Mobile = customer.Name, customer.Mobile
+		if b.Method != "counter" && b.Method != "cod" {
+			apiError(w, problem(http.StatusBadRequest, "Choose pay at the counter or cash on delivery."))
 			return
 		}
 		receipt, created, err := a.store.checkout(r.Context(), b)
@@ -341,7 +334,7 @@ func main() {
 	}
 	defer store.db.Close()
 	server := &http.Server{Addr: net.JoinHostPort(env("HOST", "127.0.0.1"), env("PORT", "4070")),
-		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: resendRecoveryMailer(os.Getenv("MARKET_RESEND_API_KEY"), os.Getenv("MARKET_RECOVERY_FROM"))}.handler(),
+		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: resendRecoveryMailer(os.Getenv("MARKET_RESEND_API_KEY"), os.Getenv("MARKET_RECOVERY_FROM"))}.handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 45 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

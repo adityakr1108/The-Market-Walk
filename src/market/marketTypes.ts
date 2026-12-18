@@ -15,7 +15,9 @@ export interface Receipt {
   paidAt?: string;
   customerOrder?: boolean;
   number?: string;
-  method?: 'counter' | 'cash';
+  method?: 'counter' | 'cash' | 'cod';
+  pricing?: OrderPricing;
+  deliveryStatus?: 'pending' | 'packed' | 'out_for_delivery' | 'delivered';
   tendered: number;
   change: number;
   total: number;
@@ -28,8 +30,31 @@ export interface MarketQuote {
   key: string;
   total: number;
   currency: string;
+  pricing?: OrderPricing;
   items: { productId: string; subtotal: number; stock: number }[];
 }
+
+export interface Fulfillment {
+  pin: string;
+  address: string;
+  coupon: string;
+}
+
+export interface OrderPricing extends Partial<Fulfillment> {
+  subtotal: number;
+  discount: number;
+  deliveryFee: number;
+  deliveryDays?: number;
+  recipient?: string;
+  mobile?: string;
+}
+
+export const deliveryLabels = {
+  pending: 'Order placed',
+  packed: 'Packed',
+  out_for_delivery: 'Out for delivery',
+  delivered: 'Delivered',
+};
 
 export interface MarketRoom {
   id: string;

@@ -37,7 +37,7 @@ Use the repository root and the branch containing these changes. Create a **Web 
 
 Upload the downloaded Supabase CA as a Render secret file named `supabase-ca.crt`. Let Render supply `PORT`. PostgreSQL and uploaded photos persist in Supabase, so the Render service uses no persistent disk. [Render environment variables and secret files](https://render.com/docs/configure-environment-variables)
 
-Password recovery sends a single-use link that expires after 30 minutes. Configure both email variables with the HTTPS `MARKET_PUBLIC_ORIGIN` and verify your sending domain before testing with a customer inbox. [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction)
+Password recovery sends a single-use link that expires after 30 minutes. For Gmail on Render Free, follow the [Google Apps Script recovery setup](gmail-recovery.md). For Resend, configure both email variables with the HTTPS `MARKET_PUBLIC_ORIGIN` and verify your sending domain before testing with a customer inbox. [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction)
 
 ## 3. Create the Cloudflare Pages frontend
 

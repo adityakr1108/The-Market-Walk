@@ -7,6 +7,7 @@ import { money } from './marketTypes';
 import type { MarketProduct, MarketRoom } from './marketTypes';
 import { openMarketFloor } from './marketScene';
 import CounterCheckout from './CounterCheckout';
+import { CustomerAccess } from './CustomerAccess';
 import type { TillDisplay } from './marketTill';
 import type { GuideStatus } from './marketGuide';
 import { featureIslands } from './floorFeatures';
@@ -40,6 +41,8 @@ export default function Market() {
   const { data: customer } = useCustomer();
   const basket = useBasket();
   const viewer = useRef<HTMLElement>(null);
+  const accountDialog = useRef<HTMLDialogElement>(null);
+  const [accountOpen, setAccountOpen] = useState(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const panel = useRef<HTMLElement>(null);
   const floor = useRef<ReturnType<typeof openMarketFloor> | null>(null);
@@ -68,6 +71,10 @@ export default function Market() {
   const basketCount = Object.values(basket.units).reduce((total,n) => total+n, 0);
   const selectedProduct = products.find(item => item.id === selected);
   const stageProduct = selectedProduct || products.find(item => item.id === hovered?.id);
+  function openAccount() {
+    setAccountOpen(true);
+    accountDialog.current?.showModal();
+  }
   const showSidebar = flat || counterOpen || guideOpen || directoryOpen;
   const guideTarget = products.find(item => item.id === guideTargetId);
   const guideTerm = guideQuery.trim().toLocaleLowerCase();
@@ -240,7 +247,8 @@ export default function Market() {
       <h1>{product.name}</h1>
       <p>{product.description}</p>
       <div className="market-product-bottom"><b>{format(product.price)}</b><span>{product.stock ? product.stock + ' available' : 'Sold out'}</span></div>
-      {locked ? <Link className="market-primary" to="/profile">Unlock Premium</Link> :
+      {locked ? customer ? <Link className="market-primary" to="/profile">Unlock Premium</Link>
+        : <button type="button" className="market-primary" onClick={openAccount}>Sign in for Premium</button> :
         <button className="market-primary" type="button" disabled={count >= limit} onClick={() => {
           addProduct(product.id, product.stock);
           setAnnouncement(product.name + ' added to basket.');
@@ -250,11 +258,20 @@ export default function Market() {
   }
 
   return <main ref={viewer} className="market-shell" data-view-mode={fullscreen}>
+    <dialog ref={accountDialog} className="customer-access-dialog" aria-labelledby="mall-account-heading"
+      onClose={() => setAccountOpen(false)}>
+      <header>
+        <h2 id="mall-account-heading">Market Walk account</h2>
+        <button type="button" aria-label="Close account panel" onClick={() => accountDialog.current?.close()}><X size={20} /></button>
+      </header>
+      {accountOpen && <CustomerAccess onAuthenticated={() => accountDialog.current?.close()} />}
+    </dialog>
     <header className="market-header">
       <Link to="/" className="market-brand" onClick={() => visit('floor')}><span><ShoppingBag size={20} /></span><b>{mallName}</b></Link>
       <ShoppingMode active="mall" />
       <div className="market-header-actions">
-        <Link to="/profile">Account</Link>
+        {customer ? <Link to="/profile">Account</Link>
+          : <button type="button" className="market-basket-button" onClick={openAccount}><UserRound size={17} /> Sign in</button>}
         <button type="button" onClick={openCounter} className="market-basket-button"><ShoppingBasket size={17} /> <span>Basket</span><b>{basketCount}</b></button>
       </div>
     </header>
@@ -372,7 +389,9 @@ export default function Market() {
           </> : <>
             <div className="market-panel-heading"><Box size={19} /><h1>{currentDepartment?.label || activeFeature?.label || 'Market shelves'}</h1></div>
             <p>{currentDepartment?.subtitle || (activeFeature ? 'Select an item on the display to see its price and pick it up.' : 'Browse the open floor or jump to a department using the floor directory.')}</p>
-            {currentDepartment?.id === 'premium' && !customer?.premium && <Link to="/profile" className="market-back">See how to unlock Premium</Link>}
+            {currentDepartment?.id === 'premium' && !customer?.premium && (customer
+              ? <Link to="/profile" className="market-back">See how to unlock Premium</Link>
+              : <button type="button" className="market-back" onClick={openAccount}>Sign in for Premium</button>)}
             {store && <input type="search" className="market-shelf-search" aria-label="Find items in this area" value={search} onChange={event => setSearch(event.target.value)} placeholder="Find items in this area" />}
             {store && aisle.length === 0 && <p>No products match this search.</p>}
             <div className="market-item-list">

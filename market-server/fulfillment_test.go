@@ -43,7 +43,7 @@ func exerciseDelivery(t *testing.T, store *StoreDB) {
 		return res.Body.Bytes()
 	}
 
-	reg := httptest.NewRequest("POST", "http://localhost/market-api/customer/register", bytes.NewBufferString(`{"name":"Delivery Test","email":"delivery-test@example.invalid","mobile":"9876543210"}`))
+	reg := httptest.NewRequest("POST", "http://localhost/market-api/customer/register", bytes.NewBufferString(`{"name":"Delivery Test","email":"delivery-test@example.invalid","mobile":"9876543210","password":"River!7q"}`))
 	reg.Header.Set("Content-Type", "application/json")
 	regRes := httptest.NewRecorder()
 	handler.ServeHTTP(regRes, reg)

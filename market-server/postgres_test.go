@@ -51,12 +51,9 @@ func TestPostgresImportAndCheckout(t *testing.T) {
 		}
 	}
 	const email = "migration-check@example.invalid"
-	register := send(handler, "POST", "/market-api/customer/register", map[string]string{"name": "Migration Check", "email": email, "mobile": "9876543210"}, nil)
+	register := send(handler, "POST", "/market-api/customer/register", map[string]string{"name": "Migration Check", "email": email, "mobile": "9876543210", "password": "River!7q"}, nil)
 	requireStatus(register, 201)
-	var account struct{ Password string }
-	if err := json.Unmarshal(register.Body.Bytes(), &account); err != nil || account.Password == "" {
-		t.Fatal("missing test password")
-	}
+
 	products, err := source.products(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -95,7 +92,7 @@ func TestPostgresImportAndCheckout(t *testing.T) {
 		t.Fatal(err)
 	}
 	handler = app{store: dest, publicOrigin: origin, operator: "operator-test"}.handler()
-	login := send(handler, "POST", "/market-api/customer/login", map[string]string{"email": email, "password": account.Password}, nil)
+	login := send(handler, "POST", "/market-api/customer/login", map[string]string{"email": email, "password": "River!7q"}, nil)
 	requireStatus(login, 200)
 	cookie := login.Result().Cookies()[0]
 	if !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode {

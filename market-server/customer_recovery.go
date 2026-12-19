@@ -107,12 +107,8 @@ func (a app) addRecoveryRoutes(mux *http.ServeMux, limited func(http.ResponseWri
 			apiError(w, problem(400, "This reset link is invalid or expired. Request a new link."))
 			return
 		}
-		if length := utf8.RuneCountInString(in.Password); length < 8 || length > 16 {
-			apiError(w, problem(400, "Use a password with 8 to 16 characters."))
-			return
-		}
-		if resetPasswordScore(in.Password) == 1 {
-			apiError(w, problem(400, "Choose a moderate or strong password. Avoid common words and repeated characters."))
+		if err := validateNewCustomerPassword(in.Password); err != nil {
+			apiError(w, err)
 			return
 		}
 		if err := a.resetCustomerPassword(r.Context(), sha256.Sum256(token), in.Password); err != nil {
@@ -122,6 +118,17 @@ func (a app) addRecoveryRoutes(mux *http.ServeMux, limited func(http.ResponseWri
 		a.setCustomerCookie(w, r, "", -1)
 		jsonResponse(w, http.StatusOK, map[string]bool{"passwordChanged": true})
 	})
+}
+
+func validateNewCustomerPassword(password string) error {
+	switch resetPasswordScore(password) {
+	case 0:
+		return problem(400, "Use a password with 8 to 16 characters.")
+	case 1:
+		return problem(400, "Choose a moderate or strong password. Avoid common words and repeated characters.")
+	default:
+		return nil
+	}
 }
 
 // Keep this estimate in sync with resetPasswordScore in CustomerAccess.tsx.

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,63 +10,83 @@ import { MarketRequestError, marketRequest } from './marketTypes';
 import type { Customer } from './commerce';
 import type { Receipt } from './marketTypes';
 import { DeliveryDetails } from './FulfillmentFields';
+import './customer-access.css';
 
-export function CustomerAccess({ create = true }: { create?: boolean }) {
+export function CustomerAccess({ create = false, onAuthenticated }: { create?: boolean; onAuthenticated?: () => void }) {
   const client = useQueryClient();
   const [register, setRegister] = useState(create);
   const [recovering, setRecovering] = useState(false);
   const [recoveryMessage, setRecoveryMessage] = useState('');
-  const [newAccount, setNewAccount] = useState<{ password: string; customer: Customer }>();
+  const [newPassword, setNewPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const prefix = useId();
+
+  function switchMode(value: boolean) {
+    setRegister(value);
+    setRecovering(false);
+    setRecoveryMessage('');
+    setNewPassword('');
+    setError('');
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setBusy(true);
     setError('');
-    const form = Object.fromEntries(new FormData(event.currentTarget));
+    const form = new FormData(event.currentTarget);
+    const fields = Object.fromEntries(form);
+    delete fields.confirmPassword;
+    if (register && !recovering) {
+      const issue = newPasswordIssue(String(fields.password || ''), form.get('confirmPassword'));
+      if (issue) {
+        setError(issue);
+        return;
+      }
+    }
+    setBusy(true);
     try {
       if (recovering) {
-        const response = await marketRequest<{ message: string }>('customer/recovery', jsonBody(form));
+        const response = await marketRequest<{ message: string }>('customer/recovery', jsonBody(fields));
         setRecoveryMessage(response.message);
         return;
       }
-      const result = await marketRequest<{ customer: Customer; password?: string }>('customer/' + (register ? 'register' : 'login'), jsonBody(form));
-      if (!result.customer) throw new Error('The account service needs an update. Please try again later.');
-      if (result.password) setNewAccount({ password: result.password, customer: result.customer });
-      else client.setQueryData(customerKey, result.customer);
+      const result = await marketRequest<{ customer: Customer }>('customer/' + (register ? 'register' : 'login'), jsonBody(fields));
+      client.setQueryData(customerKey, result.customer);
+      onAuthenticated?.();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Could not open your account.');
     } finally { setBusy(false); }
   }
-  if (newAccount) return <div className="space-y-3">
-    <h3 className="font-semibold">Save your generated password</h3>
-    <p className="text-sm text-muted-foreground">Use it with your email next time. This is the only time it is displayed.</p>
-    <Input aria-label="Generated password" value={newAccount.password} readOnly onFocus={event => event.target.select()} />
-    <Button className="w-full" onClick={() => { client.setQueryData(customerKey, newAccount.customer); setNewAccount(undefined); }}>I’ve saved it</Button>
+
+  return <div className="customer-access">
+    {!recovering && <div className="customer-access-switch" role="group" aria-label="Account form">
+      <button type="button" disabled={busy} aria-pressed={!register} onClick={() => switchMode(false)}>Sign in</button>
+      <button type="button" disabled={busy} aria-pressed={register} onClick={() => switchMode(true)}>Create account</button>
+    </div>}
+    <form key={recovering ? 'recovery' : String(register)} className="customer-access-form" onSubmit={submit}>
+      <div className="customer-access-intro">
+        <h2>{recovering ? 'Reset your password' : register ? 'Create your account' : 'Sign in to your account'}</h2>
+        <p>{recovering ? 'Enter the email you used to create your account.' : register
+          ? 'Set your own password to shop and view your orders.' : 'Sign in to check out and view your receipts.'}</p>
+      </div>
+      {register && !recovering && <label>Full name<Input name="name" autoComplete="name" maxLength={120} required /></label>}
+      <label>Email address<Input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
+      {!recovering && (register ? <>
+        <label>Mobile number<Input name="mobile" type="tel" autoComplete="tel" placeholder="+91" required /></label>
+        <label>New password<Input name="password" type="password" autoComplete="new-password" required
+          aria-describedby={prefix + '-strength'} value={newPassword} onChange={event => setNewPassword(event.target.value)} /></label>
+        <PasswordStrength id={prefix + '-strength'} password={newPassword} />
+        <label>Confirm new password<Input name="confirmPassword" type="password" autoComplete="new-password" required /></label>
+      </> : <label>Password<Input name="password" type="password" autoComplete="current-password" required /></label>)}
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {recoveryMessage && <p role="status" className="text-sm">{recoveryMessage}</p>}
+      <Button className="w-full" type="submit" disabled={busy || Boolean(recoveryMessage)}>
+        {busy ? 'Please wait…' : recovering ? 'Send reset link' : register ? 'Create account' : 'Sign in'}
+      </Button>
+      {recovering ? <button className="customer-access-link" type="button" disabled={busy} onClick={() => switchMode(false)}>Back to sign in</button>
+        : !register && <button className="customer-access-link" type="button" disabled={busy} onClick={() => { setRecovering(true); setError(''); }}>Forgot password?</button>}
+    </form>
   </div>;
-  if (recovering) return <form key="recovery" className="space-y-3" onSubmit={submit}>
-    <h3 className="font-semibold">Reset your password</h3>
-    <p className="text-sm text-muted-foreground">Enter the email you used to create your account.</p>
-    <label className="block space-y-1"><span>Email address</span><Input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    {recoveryMessage && <p role="status" className="text-sm">{recoveryMessage}</p>}
-    <Button className="w-full" type="submit" disabled={busy || Boolean(recoveryMessage)}>{busy ? 'Sending…' : 'Send reset link'}</Button>
-    <button className="text-sm underline" type="button" disabled={busy} onClick={() => { setRecovering(false); setRecoveryMessage(''); setError(''); }}>Back to sign in</button>
-  </form>;
-  return <form key={String(register)} className="space-y-3" onSubmit={submit}>
-    <h3 className="font-semibold">{register ? 'Create a customer account' : 'Sign in to your account'}</h3>
-    {register && <label className="block space-y-1"><span>Full name</span><Input name="name" autoComplete="name" maxLength={120} required /></label>}
-    <label className="block space-y-1"><span>Email address</span><Input name="email" type="email" autoComplete="email" required /></label>
-    {register
-      ? <label className="block space-y-1"><span>Mobile number</span><Input name="mobile" type="tel" autoComplete="tel-national" placeholder="+91" required /></label>
-      : <label className="block space-y-1"><span>Password</span><Input name="password" type="password" autoComplete="current-password" required /></label>}
-    {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-    <Button className="w-full" type="submit" disabled={busy}>{busy ? 'Please wait…' : register ? 'Create account' : 'Sign in'}</Button>
-    <div className="flex flex-wrap gap-x-5 gap-y-2">
-      <button className="text-sm underline" type="button" disabled={busy} onClick={() => { setRegister(!register); setError(''); }}>{register ? 'I already have an account' : 'Create an account'}</button>
-      {!register && <button className="text-sm underline" type="button" disabled={busy} onClick={() => { setRecovering(true); setError(''); }}>Forgot password?</button>}
-    </div>
-  </form>;
 }
 
 // Keep this estimate in sync with resetPasswordScore in customer_recovery.go.
@@ -86,28 +106,40 @@ function resetPasswordScore(password: string) {
 const strengthLabels = ['', 'Weak', 'Moderate', 'Strong'];
 const strengthColors = ['', 'bg-red-500', 'bg-amber-500', 'bg-emerald-600'];
 
+function newPasswordIssue(password: string, confirmation: FormDataEntryValue | null) {
+  const score = resetPasswordScore(password);
+  if (score === 0) return 'Use a password with 8 to 16 characters.';
+  if (score === 1) return 'Choose a moderate or strong password. Avoid common words and repeated characters.';
+  return password === confirmation ? '' : 'The passwords do not match.';
+}
+
+function PasswordStrength({ id, password }: { id: string; password: string }) {
+  const strength = resetPasswordScore(password);
+  return <div className="space-y-1">
+    <div aria-hidden="true" className="grid grid-cols-3 gap-1">
+      {[1, 2, 3].map(level => <span key={level} className={'h-1.5 rounded-full ' + (level <= strength ? strengthColors[strength] : 'bg-border')} />)}
+    </div>
+    <p id={id} aria-live="polite" className="text-sm text-muted-foreground">
+      {strength ? 'Password strength · ' + strengthLabels[strength] : 'Use 8 to 16 characters for a moderate or strong password.'}
+    </p>
+  </div>;
+}
+
 function ResetPassword({ token }: { token: string }) {
   const client = useQueryClient();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const strength = resetPasswordScore(newPassword);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
     const fields = new FormData(event.currentTarget);
     const password = String(fields.get('password') || '');
-    const score = resetPasswordScore(password);
-    if (score < 2) {
-      setError(score === 0
-        ? 'Use a password with 8 to 16 characters.'
-        : 'Choose a moderate or strong password. Avoid common words and repeated characters.');
-      return;
-    }
-    if (password !== fields.get('confirmPassword')) {
-      setError('The passwords do not match.');
+    const issue = newPasswordIssue(password, fields.get('confirmPassword'));
+    if (issue) {
+      setError(issue);
       return;
     }
     setBusy(true);
@@ -130,14 +162,7 @@ function ResetPassword({ token }: { token: string }) {
         aria-describedby="reset-password-length reset-password-strength"
         value={newPassword} onChange={event => { setNewPassword(event.target.value); setError(''); }} />
     </label>
-    <div className="space-y-1">
-      <div aria-hidden="true" className="grid grid-cols-3 gap-1">
-        {[1, 2, 3].map(level => <span key={level} className={'h-1.5 rounded-full ' + (level <= strength ? strengthColors[strength] : 'bg-border')} />)}
-      </div>
-      <p id="reset-password-strength" aria-live="polite" className="text-sm text-muted-foreground">
-        {strength ? 'Password strength · ' + strengthLabels[strength] : 'Strength is shown for 8 to 16 characters.'}
-      </p>
-    </div>
+    <PasswordStrength id="reset-password-strength" password={newPassword} />
     <label className="block space-y-1"><span>Confirm new password</span><Input name="confirmPassword" type="password" autoComplete="new-password" required /></label>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <Button className="w-full" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Change password'}</Button>
@@ -189,12 +214,20 @@ export function Account({ registration = false }: { registration?: boolean }) {
     <header className="store-title"><h1>Password recovery</h1></header>
     <Card className="galaxy-card max-w-lg"><CardContent className="p-6"><ResetPassword key={reset} token={reset} /></CardContent></Card>
   </div>;
+  if (!customer) return <main className="store-page">
+    <div className="customer-entry">
+      <div className="customer-entry-art">
+        <Link to="/store">The Market Walk</Link>
+        <h1>Customer account</h1>
+      </div>
+      <section className="customer-entry-panel" aria-label="Customer sign-in and registration">
+        {passwordReset && <p role="status" className="text-sm">Password changed. Sign in with your new password.</p>}
+        <CustomerAccess key={String(registration)} create={registration} />
+      </section>
+    </div>
+  </main>;
   return <div className="store-page space-y-5">
-    <header className="store-title"><h1>{customer ? 'Your account' : 'Customer account'}</h1><p>Sign in for checkout, receipts and Premium Market access.</p></header>
-    {!customer && <Card className="galaxy-card max-w-lg"><CardContent className="space-y-3 p-6">
-      {passwordReset && <p role="status" className="text-sm">Password changed. Sign in with your new password.</p>}
-      <CustomerAccess create={registration} />
-    </CardContent></Card>}
+    <header className="store-title"><h1>Your account</h1><p>Manage your orders, receipts and Premium Market access.</p></header>
     {customer && <>
       <Card className="galaxy-card max-w-xl">
         <CardHeader><CardTitle>Premium Market</CardTitle></CardHeader>

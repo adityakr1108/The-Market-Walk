@@ -171,8 +171,9 @@ export default function CounterCheckout({ onDisplay, onClose }: {
           {!finished && <div className="till-total"><span>Running total</span><strong>{money(job.total,job.quote.currency,'en-IN')}</strong></div>}
         </>}
         {account.isPending ? <p role="status">Checking your account…</p> :
-          !account.data && <CustomerAccess />}
-        {account.error && <p role="alert">{account.error.message}</p>}
+          account.isSuccess && !account.data && <CustomerAccess />}
+        {account.error && <div><p role="alert">{account.error.message}</p>
+          <button className="market-back" type="button" onClick={() => void account.refetch()}>Retry account check</button></div>}
         {!job && <FulfillmentFields draft={draft} onChange={setDraft} apply={applyFulfillment} busy={busy} changed={needsUpdate} />}
         {!job && <PriceBreakdown order={needsUpdate ? undefined : current} />}
         {invalidStock && <p className="market-error" role="alert">The basket exceeds available stock. Remove the affected item before scanning.</p>}

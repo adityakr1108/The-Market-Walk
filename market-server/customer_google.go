@@ -131,7 +131,7 @@ func (a app) signInWithGoogle(w http.ResponseWriter, r *http.Request, account go
 
 	var c Customer
 	err = tx.QueryRowContext(ctx, "SELECT "+customerFields+" FROM customers c JOIN customer_google_identities g ON g.customer_id=c.id WHERE g.subject=$1", account.subject).
-		Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders)
+		Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders, &c.GoogleLinked)
 	creating := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !creating {
 		return err
@@ -142,7 +142,7 @@ func (a app) signInWithGoogle(w http.ResponseWriter, r *http.Request, account go
 			return err
 		}
 		if existing {
-			return problem(409, "This email already has a password account. Sign in with your password once, then link Google from Your account.")
+			return problem(409, "This email already has a password account. Sign in with your password once, then connect Google from your profile.")
 		}
 		if !account.authoritativeEmail {
 			return problem(400, "Use a Gmail or Google Workspace account, or create an account with email first.")
@@ -151,7 +151,7 @@ func (a app) signInWithGoogle(w http.ResponseWriter, r *http.Request, account go
 		if err != nil {
 			return err
 		}
-		c = Customer{ID: id, Name: account.name, Email: account.email}
+		c = Customer{ID: id, Name: account.name, Email: account.email, GoogleLinked: true}
 	}
 
 	if err := useGoogleNonce(ctx, tx, account.nonce); err != nil {
@@ -183,7 +183,7 @@ func (a app) signInWithGoogle(w http.ResponseWriter, r *http.Request, account go
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	a.setCustomerCookie(w, r, session, sessionDuration)
+	a.sendCustomerSession(w, r, session, c.ID, previous)
 	if creating && a.notifyCustomer != nil {
 		a.notifyCustomer(customerMail{Kind: "welcome", Email: c.Email})
 	}

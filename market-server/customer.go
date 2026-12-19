@@ -19,19 +19,20 @@ import (
 )
 
 type Customer struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Email      string `json:"email"`
-	Mobile     string `json:"mobile"`
-	Premium    bool   `json:"premium"`
-	PaidOrders int    `json:"paidOrders"`
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	Email        string `json:"email"`
+	Mobile       string `json:"mobile"`
+	Premium      bool   `json:"premium"`
+	PaidOrders   int    `json:"paidOrders"`
+	GoogleLinked bool   `json:"googleLinked"`
 }
 
 const sessionCookie = "market_customer"
 const customerAPIPath = "/market-api"
 
 const customerFields = `c.id,c.name,c.email,c.mobile,c.premium,
- (SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=c.id ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL)`
+ (SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=c.id ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL), EXISTS(SELECT 1 FROM customer_google_identities WHERE customer_id=c.id)`
 const premiumPrice = 9900
 
 var indiaMobile = regexp.MustCompile(`^(\+91)?[6-9][0-9]{9}$`)
@@ -54,7 +55,24 @@ func (a app) customer(r *http.Request) (Customer, error) {
 		return c, problem(401, "Sign in to continue.")
 	}
 	key := sha256.Sum256([]byte(cookie.Value))
-	err = a.store.db.QueryRowContext(r.Context(), `SELECT `+customerFields+` FROM customers c JOIN customer_sessions s ON s.customer_id=c.id WHERE s.hash=$1 AND s.expires>$2`, key[:], time.Now().Unix()).Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders)
+	query := "SELECT " + customerFields + ",s.expires FROM customers c JOIN customer_sessions s ON s.customer_id=c.id WHERE s.hash=$1 AND s.expires>$2"
+	var expires int64
+	if r.URL.Path == "/market-api/customer" && a.redis != nil {
+		var customerID string
+		// PostgreSQL confirms expiry and revocation even when Redis has a matching entry.
+		if a.redis.command(r.Context(), &customerID, "GET", sessionCacheKey(key)) == nil && customerID != "" {
+			err = a.store.db.QueryRowContext(r.Context(), query+" AND c.id=$3", key[:], time.Now().Unix(), customerID).
+				Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders, &c.GoogleLinked, &expires)
+			if !errors.Is(err, sql.ErrNoRows) {
+				return c, err
+			}
+		}
+	}
+	err = a.store.db.QueryRowContext(r.Context(), query, key[:], time.Now().Unix()).
+		Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders, &c.GoogleLinked, &expires)
+	if err == nil && r.URL.Path == "/market-api/customer" {
+		a.cacheCustomerSession(r.Context(), key, c.ID, expires)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		err = problem(401, "Sign in to continue.")
 	}
@@ -69,7 +87,7 @@ func (a app) setCustomerCookie(w http.ResponseWriter, r *http.Request, value str
 	http.SetCookie(w, &cookie)
 }
 
-const sessionDuration = 7 * 24 * 60 * 60
+const sessionDuration = 24 * 60 * 60
 
 func rotateSession(ctx context.Context, tx *sql.Tx, id string, previous *http.Cookie) (string, error) {
 	raw := base64.RawURLEncoding.EncodeToString(randBytes(32))
@@ -198,7 +216,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 			apiError(w, err)
 			return
 		}
-		a.setCustomerCookie(w, r, session, sessionDuration)
+		a.sendCustomerSession(w, r, session, id, previous)
 		if a.notifyCustomer != nil {
 			a.notifyCustomer(customerMail{Kind: "welcome", Email: in.Email})
 		}
@@ -220,7 +238,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 		var c Customer
 		salt, hash := make([]byte, 16), make([]byte, 32)
 		err := a.store.db.QueryRowContext(r.Context(), "SELECT "+customerFields+",c.salt,c.password_hash FROM customers c WHERE c.email=$1", strings.ToLower(strings.TrimSpace(in.Email))).
-			Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders, &salt, &hash)
+			Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders, &c.GoogleLinked, &salt, &hash)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			apiError(w, err)
 			return
@@ -254,7 +272,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 			apiError(w, err)
 			return
 		}
-		a.setCustomerCookie(w, r, session, sessionDuration)
+		a.sendCustomerSession(w, r, session, c.ID, previous)
 		jsonResponse(w, 200, map[string]any{"signedIn": true, "customer": c})
 	})
 	mux.HandleFunc("GET /market-api/customer", func(w http.ResponseWriter, r *http.Request) {
@@ -271,6 +289,10 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 			if _, err = a.store.db.ExecContext(r.Context(), "DELETE FROM customer_sessions WHERE hash=$1", sum[:]); err != nil {
 				apiError(w, err)
 				return
+			}
+			if a.redis != nil && len(cookie.Value) == 43 {
+				var count int
+				_ = a.redis.command(r.Context(), &count, "DEL", sessionCacheKey(sum))
 			}
 		}
 		a.setCustomerCookie(w, r, "", -1)

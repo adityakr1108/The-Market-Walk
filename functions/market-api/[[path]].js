@@ -6,10 +6,19 @@ function unavailable() {
 }
 
 export async function onRequest({ request, env }) {
+  const incoming = new URL(request.url);
+  const cookie = request.headers.get('cookie') || '';
+  if (request.method === 'GET' && incoming.pathname === '/market-api/customer'
+    && !/(?:^|;\s*)market_customer=[A-Za-z0-9_-]{43}(?:;|$)/.test(cookie)) {
+    return Response.json({ error: 'Sign in to continue.' }, {
+      status: 401,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
+
   try {
     const backend = new URL(env.MARKET_API_ORIGIN);
     if (backend.protocol !== 'https:' || backend.origin !== env.MARKET_API_ORIGIN) return unavailable();
-    const incoming = new URL(request.url);
     // Replace only the origin so a request cannot choose a different upstream host.
     incoming.protocol = backend.protocol;
     incoming.host = backend.host;

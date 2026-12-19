@@ -60,7 +60,9 @@ export default function Checkout() {
       <Card className="galaxy-card self-start lg:sticky lg:top-24">
         <CardHeader><CardTitle>Order summary</CardTitle></CardHeader>
         <CardContent className="space-y-4">
-          {units.length > 0 && !account.isPending && !customer && <CustomerAccess />}
+          {units.length > 0 && account.isPending && <p role="status">Checking your account…</p>}
+          {units.length > 0 && account.isError && !customer && <Button variant="outline" onClick={() => void account.refetch()}>Retry account check</Button>}
+          {units.length > 0 && account.isSuccess && !customer && <CustomerAccess />}
           {customer && <p className="text-sm">{customer.name} · {customer.email}</p>}
           {units.length > 0 && <FulfillmentFields draft={draft} onChange={setDraft} apply={applyFulfillment} busy={busy} changed={needsUpdate} />}
           <PriceBreakdown order={needsUpdate ? undefined : current} />

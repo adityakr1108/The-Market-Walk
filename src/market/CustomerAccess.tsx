@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { customerKey, jsonBody, rupees, useCustomer } from './commerce';
+import { customerKey, jsonBody, rupees, signOutCustomer, useCustomer } from './commerce';
 import { MarketRequestError, marketRequest, warmAccountApi } from './marketTypes';
 import type { Customer } from './commerce';
 import type { Receipt } from './marketTypes';
@@ -56,6 +56,7 @@ export function CustomerAccess({ create = false, onAuthenticated }: { create?: b
         return;
       }
       const result = await marketRequest<{ customer: Customer }>('customer/' + (register ? 'register' : 'login'), jsonBody(fields));
+      await client.cancelQueries({ queryKey: customerKey });
       client.setQueryData(customerKey, result.customer);
       onAuthenticated?.();
     } catch (reason) {
@@ -68,16 +69,18 @@ export function CustomerAccess({ create = false, onAuthenticated }: { create?: b
       <button type="button" disabled={busy} aria-pressed={!register} onClick={() => switchMode(false)}>Sign in</button>
       <button type="button" disabled={busy} aria-pressed={register} onClick={() => switchMode(true)}>Create account</button>
     </div>}
-    {!recovering && <GoogleCustomerAccess key={String(register)} create={register} onAuthenticated={customer => {
-      client.setQueryData(customerKey, customer);
-      onAuthenticated?.();
+    <div className="customer-access-intro">
+      <h2>{recovering ? 'Reset your password' : register ? 'Create your account' : 'Sign in to your account'}</h2>
+      <p>{recovering ? 'Enter the email you used to create your account.' : register
+        ? 'Create an account to check out and keep your receipts.' : 'Access your orders and Premium Market membership.'}</p>
+    </div>
+    {!recovering && <GoogleCustomerAccess key={register ? "google-register" : "google-sign-in"} create={register} onAuthenticated={customer => {
+      void client.cancelQueries({ queryKey: customerKey }).then(() => {
+        client.setQueryData(customerKey, customer);
+        onAuthenticated?.();
+      });
     }} />}
-    <form key={recovering ? 'recovery' : String(register)} className="customer-access-form" onSubmit={submit}>
-      <div className="customer-access-intro">
-        <h2>{recovering ? 'Reset your password' : register ? 'Create your account' : 'Sign in to your account'}</h2>
-        <p>{recovering ? 'Enter the email you used to create your account.' : register
-          ? 'Set your own password to shop and view your orders.' : 'Sign in to check out and view your receipts.'}</p>
-      </div>
+    <form key={recovering ? 'email-recovery' : register ? 'email-register' : 'email-sign-in'} className="customer-access-form" onSubmit={submit}>
       {register && !recovering && <label>Full name<Input name="name" autoComplete="name" maxLength={120} required /></label>}
       <label>Email address<Input name="email" type="email" autoComplete="email" maxLength={254} required /></label>
       {!recovering && (register ? <>
@@ -184,13 +187,16 @@ export function Account({ registration = false }: { registration?: boolean }) {
   const location = useLocation();
   const reset = new URLSearchParams(location.hash.slice(1)).get('reset');
   const passwordReset = location.state?.passwordReset === true;
-  const { data: customer } = useCustomer();
+  const account = useCustomer();
+  const customer = account.data;
+  const navigate = useNavigate();
+  const ordersOnly = location.pathname === '/orders';
   const [message,setMessage] = useState('');
   const [busy,setBusy] = useState(false);
   const orders = useQuery({
     queryKey: ['customer-orders', customer?.id],
     queryFn: () => marketRequest<Receipt[]>('customer/orders'),
-    enabled: Boolean(customer) && reset === null,
+    enabled: Boolean(customer) && reset === null && ordersOnly,
   });
   async function refreshPaymentStatus() {
     setBusy(true);
@@ -199,7 +205,7 @@ export function Account({ registration = false }: { registration?: boolean }) {
       const updated = await marketRequest<Customer>('customer');
       if (client.getQueryData<Customer>(customerKey) === customer) {
         client.setQueryData(customerKey, updated);
-        void orders.refetch();
+        void client.invalidateQueries({ queryKey: ['customer-orders', customer?.id] });
       }
     } catch (reason) {
       if (reason instanceof MarketRequestError && reason.status === 401
@@ -223,43 +229,98 @@ export function Account({ registration = false }: { registration?: boolean }) {
     <header className="store-title"><h1>Password recovery</h1></header>
     <Card className="galaxy-card max-w-lg"><CardContent className="p-6"><ResetPassword key={reset} token={reset} /></CardContent></Card>
   </div>;
-  if (!customer) return <main className="store-page">
+  if (account.isPending) return <div className="store-page"><p role="status">Checking your account…</p></div>;
+  if (account.isError && !customer) return <div className="store-page space-y-3">
+    <p role="alert">Your session could not be checked. Try again shortly.</p>
+    <Button variant="outline" onClick={() => void account.refetch()}>Retry account check</Button>
+  </div>;
+  if (!customer) return <div className="store-page">
     <div className="customer-entry">
-      <div className="customer-entry-art">
-        <Link to="/store">The Market Walk</Link>
-        <h1>Customer account</h1>
-      </div>
+      <div className="customer-entry-art" aria-hidden="true" />
       <section className="customer-entry-panel" aria-label="Customer sign-in and registration">
+        <h1 className="sr-only">Customer account</h1>
         {passwordReset && <p role="status" className="text-sm">Password changed. Sign in with your new password.</p>}
         <CustomerAccess key={String(registration)} create={registration} />
       </section>
     </div>
-  </main>;
-  return <div className="store-page space-y-5">
-    <header className="store-title"><h1>Your account</h1><p>Manage your orders, receipts and Premium Market access.</p></header>
-    {customer && <>
-      <Card className="galaxy-card max-w-xl">
-        <CardHeader><CardTitle>Premium Market</CardTitle></CardHeader>
-        <CardContent className="space-y-3">
-          <p>{customer.name} · {customer.email}</p>
-          <p>{customer.premium ? 'Premium active' : customer.paidOrders + ' of your 2 most recent orders paid'}</p>
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void refreshPaymentStatus()}>Refresh payment status</Button>
-          {!customer.premium && <><p className="text-sm text-muted-foreground">Pay your two most recent orders or request Premium for ₹99. Staff confirm payment at the counter.</p><Button type="button" disabled={busy} onClick={() => void beginPremium()}>Start ₹99 Premium payment</Button></>}
-          {message && <p role="status" className="break-words text-sm">{message}</p>}
-          <Link className="block underline" to="/shop?premium=true">View Premium products</Link>
-        </CardContent>
-      </Card>
-      <GoogleCustomerAccess linking />
-      <Card className="galaxy-card max-w-xl"><CardHeader><CardTitle>Your orders</CardTitle></CardHeader><CardContent className="space-y-3">
-        {orders.isPending && <p>Loading orders…</p>}
+  </div>;
+  if (ordersOnly) return <div className="store-page customer-profile">
+    <header className="customer-profile-section-header">
+      <div><h1>Your orders</h1><p>Open any receipt to see its items and payment status.</p></div>
+      <Button variant="outline" asChild><Link to="/profile">Back to profile</Link></Button>
+    </header>
+    <Card className="galaxy-card">
+      <CardContent className="space-y-3 pt-6">
+        {orders.isPending && <p role="status">Loading orders…</p>}
         {orders.error && <p role="alert">{orders.error.message}</p>}
-        {orders.data?.length === 0 && <p>No orders yet.</p>}
-        {orders.data?.map(order => <details key={order.id} className="rounded-lg border p-3">
-          <summary>{order.number} · {rupees.format(order.total / 100)} · {order.paidAt ? 'Paid' : order.method === 'cod' ? 'Cash on delivery' : 'Payment due'}</summary>
+        {orders.data?.length === 0 && <p>No orders yet. <Link className="underline" to="/shop">Browse products</Link></p>}
+        {orders.data?.map(order => <details key={order.id} className="customer-receipt">
+          <summary><strong>{order.number}</strong><span>{rupees.format(order.total / 100)}</span><span>{order.paidAt ? 'Paid' : order.method === 'cod' ? 'Cash on delivery' : 'Payment due'}</span></summary>
           <DeliveryDetails order={order} />
           <ul className="mt-2">{order.items.map(line => <li key={line.productId}>{line.quantity} × {line.name}</li>)}</ul>
         </details>)}
-      </CardContent></Card>
-    </>}
+      </CardContent>
+    </Card>
+  </div>;
+
+  const initials = customer.name.split(/\s+/).filter(Boolean).slice(0, 2)
+    .map(part => Array.from(part)[0]).join('').toUpperCase() || 'M';
+  return <div className="store-page customer-profile">
+    <header className="customer-profile-hero">
+      <div className="customer-profile-identity">
+        <span className="customer-profile-avatar" aria-hidden="true">{initials}</span>
+        <div><h1>Your profile</h1><p>{customer.name}</p></div>
+      </div>
+      <Button variant="secondary" asChild><Link to="/orders">View orders</Link></Button>
+    </header>
+    <div className="customer-profile-grid">
+      <Card className="galaxy-card">
+        <CardHeader><CardTitle>Account details</CardTitle></CardHeader>
+        <CardContent>
+          <dl className="customer-profile-details">
+            <div><dt>Name</dt><dd>{customer.name}</dd></div>
+            <div><dt>Email</dt><dd>{customer.email}</dd></div>
+            {customer.mobile && <div><dt>Mobile</dt><dd>{customer.mobile}</dd></div>}
+          </dl>
+        </CardContent>
+      </Card>
+      <Card className="galaxy-card">
+        <CardHeader><CardTitle>Sign-in methods</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <div className="customer-profile-section-header">
+            <h2 className="font-semibold">Google sign-in</h2>
+            <span className="customer-connection" data-connected={Boolean(customer.googleLinked)} role="status">
+              {customer.googleLinked ? 'Connected' : 'Not connected'}
+            </span>
+          </div>
+          {customer.googleLinked ? <p className="text-sm text-muted-foreground">Use your connected Google account the next time you sign in.</p> : <>
+            <p className="break-words text-sm text-muted-foreground">Choose the Google account that uses <strong>{customer.email}</strong>.</p>
+            <GoogleCustomerAccess linking onLinked={() => {
+              client.setQueryData<Customer>(customerKey, current => current?.id === customer.id ? { ...current, googleLinked: true } : current);
+            }} />
+          </>}
+        </CardContent>
+      </Card>
+      <Card className="galaxy-card customer-profile-membership">
+        <CardHeader><CardTitle>Premium Market</CardTitle></CardHeader>
+        <CardContent className="space-y-3">
+          <p>{customer.premium ? 'Premium active' : customer.paidOrders + ' of your 2 most recent orders paid'}</p>
+          {!customer.premium && <p className="text-sm text-muted-foreground">Pay your two most recent orders or request Premium for ₹99. Staff confirm payment at the counter.</p>}
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void refreshPaymentStatus()}>Refresh payment status</Button>
+            {!customer.premium && <Button type="button" disabled={busy} onClick={() => void beginPremium()}>Start ₹99 Premium payment</Button>}
+            <Button asChild variant="outline"><Link to="/shop?premium=true">View Premium products</Link></Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+    {message && <p role="status" className="break-words text-sm">{message}</p>}
+    <Button type="button" variant="outline" disabled={busy} onClick={() => {
+      setBusy(true);
+      setMessage('');
+      void signOutCustomer(client).then(() => navigate('/store', { replace: true })).catch(() => {
+        setMessage('Could not sign out. Try again shortly.');
+      }).finally(() => setBusy(false));
+    }}>Sign out</Button>
   </div>;
 }

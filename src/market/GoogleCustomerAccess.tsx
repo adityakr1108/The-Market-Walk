@@ -47,10 +47,11 @@ function toHex(bytes: Uint8Array) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export function GoogleCustomerAccess({ linking = false, create = false, onAuthenticated }: {
+export function GoogleCustomerAccess({ linking = false, create = false, onAuthenticated, onLinked }: {
   linking?: boolean;
   create?: boolean;
   onAuthenticated?: (customer: Customer) => void;
+  onLinked?: () => void;
 }) {
   const buttonRef = useRef<HTMLDivElement>(null);
   const [working, setWorking] = useState(false);
@@ -72,7 +73,10 @@ export function GoogleCustomerAccess({ linking = false, create = false, onAuthen
         { ...jsonBody(proof), signal },
       );
       if (signal?.aborted) return;
-      if (linking) setLinked(true);
+      if (linking) {
+        setLinked(true);
+        onLinked?.();
+      }
       else if (result.customer) onAuthenticated?.(result.customer);
       else throw new Error('Google sign-in did not complete.');
     } catch (reason) {
@@ -117,10 +121,9 @@ export function GoogleCustomerAccess({ linking = false, create = false, onAuthen
     };
   }, [create, linking]);
 
-  if (!clientId) return null;
+  if (!clientId) return linking ? <p className="text-sm text-muted-foreground">Google linking is unavailable on this site.</p> : null;
   return (
     <div className="space-y-3">
-      {linking && <h2 className="font-semibold">Link Google sign-in</h2>}
       <div ref={buttonRef} hidden={linked} />
       {working && <p role="status">Checking your Google sign-in…</p>}
       {linked && <p role="status">Google sign-in linked.</p>}

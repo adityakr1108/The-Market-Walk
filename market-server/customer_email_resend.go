@@ -103,7 +103,7 @@ func resendCustomerMailer(apiKey, from string, origin *url.URL, client *http.Cli
 		text, htmlBody := content.bodies()
 		body, err := json.Marshal(map[string]any{
 			"from": from, "to": []string{message.Email}, "subject": content.subject,
-			"text": text, "html": htmlBody,
+			"text": text, "html": htmlBody, "reply_to": "support@adityakr1108.tech",
 		})
 		if err != nil {
 			return err

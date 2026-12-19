@@ -103,6 +103,7 @@ func (a app) addCatalogRoutes(mux *http.ServeMux) {
 			apiError(w, err)
 			return
 		}
+		a.catalogChanged(r.Context())
 		status := http.StatusOK
 		if id == "" {
 			status = http.StatusCreated
@@ -121,6 +122,7 @@ func (a app) addCatalogRoutes(mux *http.ServeMux) {
 				apiError(w, err)
 				return
 			}
+			a.catalogChanged(r.Context())
 			jsonResponse(w, http.StatusOK, map[string]bool{"archived": archived})
 		})
 	}

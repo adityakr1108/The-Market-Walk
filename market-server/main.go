@@ -29,6 +29,7 @@ type app struct {
 	secureCookies     bool
 	sendRecoveryEmail recoveryMailer
 	notifyCustomer    func(customerMail)
+	notifyCatalog     func(context.Context)
 }
 
 func jsonResponse(w http.ResponseWriter, status int, data any) {
@@ -152,6 +153,7 @@ func (a app) handler() http.Handler {
 		}
 		status := http.StatusOK
 		if created {
+			a.catalogChanged(r.Context())
 			status = http.StatusCreated
 			if a.notifyCustomer != nil {
 				a.notifyCustomer(customerMail{Kind: "order", Email: customer.Email,
@@ -238,6 +240,7 @@ func (a app) handler() http.Handler {
 			apiError(w, problem(http.StatusNotFound, "Product not found."))
 			return
 		}
+		a.catalogChanged(r.Context())
 		product, err := readProduct(a.store.db.QueryRowContext(r.Context(), "SELECT "+productFields+" FROM products WHERE id=$1", id))
 		if err != nil {
 			apiError(w, err)
@@ -342,7 +345,7 @@ func main() {
 	defer store.db.Close()
 	recoveryMailer, notifyCustomer := configuredCustomerMailers(publicOrigin)
 	server := &http.Server{Addr: net.JoinHostPort(env("HOST", "127.0.0.1"), env("PORT", "4070")),
-		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: recoveryMailer, notifyCustomer: notifyCustomer}.handler(),
+		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: recoveryMailer, notifyCustomer: notifyCustomer, notifyCatalog: configuredCatalogNotifier()}.handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 45 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

@@ -259,8 +259,7 @@ export default function Market() {
       <h1>{product.name}</h1>
       <p>{product.description}</p>
       <div className="market-product-bottom"><b>{format(product.price)}</b><span>{product.stock ? product.stock + ' available' : 'Sold out'}</span></div>
-      {locked ? customer ? <Link className="market-primary" to="/profile">Unlock Premium</Link>
-        : <button type="button" className="market-primary" onClick={openAccount}>Sign in for Premium</button> :
+      {locked ? <Link className="market-primary" to="/profile#premium">View Premium plans</Link> :
         <button className="market-primary" type="button" disabled={count >= limit} onClick={() => {
           addProduct(product.id, product.stock);
           setAnnouncement(product.name + ' added to basket.');

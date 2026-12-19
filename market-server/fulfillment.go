@@ -18,12 +18,13 @@ type FulfillmentRequest struct {
 
 type OrderPricing struct {
 	FulfillmentRequest
-	Subtotal     int64  `json:"subtotal"`
-	Discount     int64  `json:"discount"`
-	DeliveryFee  int64  `json:"deliveryFee"`
-	DeliveryDays int    `json:"deliveryDays,omitempty"`
-	Recipient    string `json:"recipient,omitempty"`
-	Mobile       string `json:"mobile,omitempty"`
+	Subtotal        int64  `json:"subtotal"`
+	Discount        int64  `json:"discount"`
+	PremiumDiscount int64  `json:"premiumDiscount,omitempty"`
+	DeliveryFee     int64  `json:"deliveryFee"`
+	DeliveryDays    int    `json:"deliveryDays,omitempty"`
+	Recipient       string `json:"recipient,omitempty"`
+	Mobile          string `json:"mobile,omitempty"`
 }
 
 var pinPattern = regexp.MustCompile(`^[1-9][0-9]{5}$`)

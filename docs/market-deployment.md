@@ -30,6 +30,8 @@ Use the repository root and the branch containing these changes. Create a **Web 
 | `MARKET_PUBLIC_ORIGIN` | Your exact public **frontend** origin, such as `https://your-project.pages.dev`, with no trailing slash |
 | `MARKET_ADMIN_USERNAME` | The staff username, for example `market-admin` |
 | `MARKET_ADMIN_PASSWORD` | A unique staff password of at least 16 characters, stored as a Render secret |
+| `MARKET_PREMIUM_6_MONTHS_PRICE_PAISE` | Optional six-month price override in paise. Default: 49,900 paise (499 INR) |
+| `MARKET_PREMIUM_1_YEAR_PRICE_PAISE` | Optional one-year price override in paise. Default: 89,900 paise (899 INR) |
 | `MARKET_RESEND_API_KEY` | Resend sending API key for customer password recovery. Store it as a Render secret. |
 | `MARKET_RECOVERY_FROM` | A sender on a verified Resend domain, for example `The Market Walk <accounts@your-domain.example>` |
 | `MARKET_OPERATOR_TOKEN` | Optional bearer credential for existing operator API integrations |
@@ -51,6 +53,10 @@ Password recovery sends a single-use link that expires after 30 minutes. For Gma
 Use a stable branch preview hostname for phone testing. In Google Auth Platform, open the Market Walk OAuth web client and add the exact HTTPS preview origin under **Authorized JavaScript origins**. For example, `https://your-branch.the-market-walk.pages.dev`. Enter the origin without `/mall` or a trailing slash. The popup flow needs no redirect URI. [Google Identity Services client setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
 
 Set `VITE_MARKET_GOOGLE_CLIENT_ID` in the Cloudflare Pages **Preview** environment and `MARKET_GOOGLE_CLIENT_ID` on its Render API to the same public web client ID. Add the preview origin to `MARKET_PREVIEW_ORIGINS` on Render and point the Pages preview's `MARKET_API_ORIGIN` to that service. Redeploy after saving the values. Verify from the 3D mall's **Sign in** dialog and from the counter.
+
+### Premium orders
+
+The default prices are 99 INR for 30 days, 499 INR for six months, and 899 INR for one year. Render can override the longer plan prices with positive integer values in paise. The selected amount is saved with each request. Premium begins when staff select **Premium**, open the order, and confirm payment. The customer can see the reference, payment status, start, and expiry under **Your orders**. Existing Premium requests and lifetime access are carried forward. Older requests have no recorded creation date. A customer can buy a plan from **Your profile → Premium Market** without any past orders. Active Premium access applies an automatic 10% discount to merchandise after any coupon. Delivery fees and Premium plan purchases are excluded.
 
 ## 4. Verify checkout
 

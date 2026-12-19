@@ -70,6 +70,7 @@ func importSQLite(path string, destination *sql.DB) error {
 		{"orders", "id,checkout_key,basket,total,created_at,currency,receipt_no,method,tendered,cash_change,customer_id,paid_at,order_seq,order_pricing,delivery_status"},
 		{"order_items", "order_id,product_id,name,quantity,unit_price"},
 		{"memberships", "customer_id,reference,amount,paid_at"},
+		{"premium_orders", "reference,customer_id,plan,amount,requested_at,paid_at,ends_at"},
 		{"product_photos", "id,mime,data"},
 		{"delivery_zones", "prefix,fee,days,active"},
 		{"market_coupons", "code,kind,value,minimum,active"},
@@ -85,7 +86,7 @@ func importSQLite(path string, destination *sql.DB) error {
 	}
 	for _, table := range tables {
 		fields := table.fields
-		if table.name == "delivery_zones" || table.name == "market_coupons" || table.name == "customer_google_identities" {
+		if table.name == "delivery_zones" || table.name == "market_coupons" || table.name == "customer_google_identities" || table.name == "premium_orders" {
 			var present bool
 			if err := snapshot.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=$1)", table.name).Scan(&present); err != nil {
 				return err
@@ -114,6 +115,9 @@ func importSQLite(path string, destination *sql.DB) error {
 		if err := copyTable(ctx, snapshot, tx, table.name, fields, table.fields); err != nil {
 			return err
 		}
+	}
+	if err := backfillPremiumOrders(ctx, tx); err != nil {
+		return err
 	}
 	if _, err := tx.ExecContext(ctx, "UPDATE market_counters SET value=(SELECT COALESCE(MAX(order_seq),0) FROM orders) WHERE name='receipt'"); err != nil {
 		return errors.New("could not initialize the receipt counter")

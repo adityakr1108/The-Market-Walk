@@ -130,7 +130,7 @@ func (a app) signInWithGoogle(w http.ResponseWriter, r *http.Request, account go
 	defer tx.Rollback()
 
 	var c Customer
-	err = tx.QueryRowContext(ctx, "SELECT "+customerFields+" FROM customers c JOIN customer_google_identities g ON g.customer_id=c.id WHERE g.subject=$1", account.subject).
+	err = tx.QueryRowContext(ctx, "SELECT "+customerFields+" FROM customers c JOIN customer_google_identities g ON g.customer_id=c.id WHERE g.subject=$1", account.subject, time.Now().Unix()).
 		Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders, &c.GoogleLinked)
 	creating := errors.Is(err, sql.ErrNoRows)
 	if err != nil && !creating {

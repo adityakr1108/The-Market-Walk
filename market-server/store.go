@@ -177,6 +177,9 @@ func (s *StoreDB) migrate(seedCatalog bool) error {
 	CREATE TABLE IF NOT EXISTS customer_password_resets (customer_id TEXT PRIMARY KEY REFERENCES customers(id) ON DELETE CASCADE, token_hash BYTEA NOT NULL UNIQUE, expires BIGINT NOT NULL, retry_at BIGINT NOT NULL);
 	CREATE TABLE IF NOT EXISTS operator_sessions (hash BYTEA PRIMARY KEY, expires BIGINT NOT NULL);
 	CREATE TABLE IF NOT EXISTS memberships (customer_id TEXT PRIMARY KEY REFERENCES customers(id), reference TEXT NOT NULL UNIQUE, amount INTEGER NOT NULL, paid_at TEXT);
+	CREATE TABLE IF NOT EXISTS premium_orders (reference TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), plan TEXT NOT NULL, amount INTEGER NOT NULL CHECK(amount>0), requested_at TEXT, paid_at TEXT, ends_at BIGINT);
+	CREATE UNIQUE INDEX IF NOT EXISTS one_pending_premium_order ON premium_orders(customer_id) WHERE paid_at IS NULL;
+	CREATE INDEX IF NOT EXISTS premium_orders_by_customer ON premium_orders(customer_id,ends_at);
 	CREATE TABLE IF NOT EXISTS product_photos (id TEXT PRIMARY KEY, mime TEXT NOT NULL, data BYTEA NOT NULL);
 	CREATE TABLE IF NOT EXISTS market_counters (name TEXT PRIMARY KEY, value BIGINT NOT NULL);
 	CREATE TABLE IF NOT EXISTS delivery_zones (prefix TEXT PRIMARY KEY, fee BIGINT NOT NULL, days INTEGER NOT NULL, active INTEGER NOT NULL);
@@ -230,6 +233,9 @@ func (s *StoreDB) migrate(seedCatalog bool) error {
 		return err
 	}
 	if _, err := tx.Exec("CREATE UNIQUE INDEX IF NOT EXISTS market_receipt_numbers ON orders(receipt_no)"); err != nil {
+		return err
+	}
+	if err := backfillPremiumOrders(ctx, tx); err != nil {
 		return err
 	}
 	if !seedCatalog {
@@ -341,8 +347,12 @@ func quote(ctx context.Context, q Querier, b Basket, lockProducts bool) (Quote, 
 	if err != nil {
 		return Quote{}, err
 	}
+	merchandiseDue := pricing.Subtotal - pricing.Discount
+	if b.Premium {
+		pricing.PremiumDiscount = merchandiseDue / 10
+	}
 	result.Pricing = pricing
-	result.Total = pricing.Subtotal - pricing.Discount + pricing.DeliveryFee
+	result.Total = merchandiseDue - pricing.PremiumDiscount + pricing.DeliveryFee
 	return result, nil
 }
 

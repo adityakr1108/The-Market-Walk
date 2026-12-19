@@ -31,9 +31,8 @@ type Customer struct {
 const sessionCookie = "market_customer"
 const customerAPIPath = "/market-api"
 
-const customerFields = `c.id,c.name,c.email,c.mobile,c.premium,
+const customerFields = `c.id,c.name,c.email,c.mobile,` + premiumAccess + `,
  (SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=c.id ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL), EXISTS(SELECT 1 FROM customer_google_identities WHERE customer_id=c.id)`
-const premiumPrice = 9900
 
 var indiaMobile = regexp.MustCompile(`^(\+91)?[6-9][0-9]{9}$`)
 
@@ -112,13 +111,6 @@ func passwordHash(value string, salt []byte) []byte {
 		panic(err)
 	}
 	return digest
-}
-
-type membership struct {
-	Reference string `json:"reference"`
-	Amount    int    `json:"amount"`
-	PaidAt    string `json:"paidAt,omitempty"`
-	Name      string `json:"name,omitempty"`
 }
 
 func (a app) addCustomerRoutes(mux *http.ServeMux) {
@@ -237,7 +229,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 		}
 		var c Customer
 		salt, hash := make([]byte, 16), make([]byte, 32)
-		err := a.store.db.QueryRowContext(r.Context(), "SELECT "+customerFields+",c.salt,c.password_hash FROM customers c WHERE c.email=$1", strings.ToLower(strings.TrimSpace(in.Email))).
+		err := a.store.db.QueryRowContext(r.Context(), "SELECT "+customerFields+",c.salt,c.password_hash FROM customers c WHERE c.email=$1", strings.ToLower(strings.TrimSpace(in.Email)), time.Now().Unix()).
 			Scan(&c.ID, &c.Name, &c.Email, &c.Mobile, &c.Premium, &c.PaidOrders, &c.GoogleLinked, &salt, &hash)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			apiError(w, err)
@@ -334,65 +326,10 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 		}
 		jsonResponse(w, 200, receipts)
 	})
-	mux.HandleFunc("POST /market-api/customer/premium", func(w http.ResponseWriter, r *http.Request) {
-		c, err := a.customer(r)
-		if err != nil {
-			apiError(w, err)
-			return
-		}
-		if c.Premium {
-			apiError(w, problem(409, "Premium is already active."))
-			return
-		}
-		ref, err := newID()
-		if err != nil {
-			apiError(w, err)
-			return
-		}
-		_, err = a.store.db.ExecContext(r.Context(), "INSERT INTO memberships(customer_id,reference,amount) VALUES ($1,$2,$3) ON CONFLICT(customer_id) DO NOTHING", c.ID, ref, premiumPrice)
-		if err != nil {
-			apiError(w, err)
-			return
-		}
-		var m membership
-		err = a.store.db.QueryRowContext(r.Context(), "SELECT reference,amount,COALESCE(paid_at,'') FROM memberships WHERE customer_id=$1", c.ID).Scan(&m.Reference, &m.Amount, &m.PaidAt)
-		if err != nil {
-			apiError(w, err)
-			return
-		}
-		jsonResponse(w, 200, m)
-	})
-	mux.HandleFunc("GET /market-api/operator/memberships", a.operatorRequired(func(w http.ResponseWriter, r *http.Request) {
-		rows, err := a.store.db.QueryContext(r.Context(), "SELECT reference,amount,c.name FROM memberships m JOIN customers c ON c.id=m.customer_id WHERE m.paid_at IS NULL AND c.premium=0")
-		if err != nil {
-			apiError(w, err)
-			return
-		}
-		defer rows.Close()
-		values := []membership{}
-		for rows.Next() {
-			var m membership
-			if err = rows.Scan(&m.Reference, &m.Amount, &m.Name); err != nil {
-				apiError(w, err)
-				return
-			}
-			values = append(values, m)
-		}
-		if err = rows.Err(); err != nil {
-			apiError(w, err)
-			return
-		}
-		jsonResponse(w, 200, values)
-	}))
-	mux.HandleFunc("POST /market-api/operator/orders/{id}/paid", a.operatorRequired(func(w http.ResponseWriter, r *http.Request) {
-		a.confirmPayment(w, r, false)
-	}))
-	mux.HandleFunc("POST /market-api/operator/memberships/{id}/paid", a.operatorRequired(func(w http.ResponseWriter, r *http.Request) {
-		a.confirmPayment(w, r, true)
-	}))
+	mux.HandleFunc("POST /market-api/operator/orders/{id}/paid", a.operatorRequired(a.confirmPayment))
 }
 
-func (a app) confirmPayment(w http.ResponseWriter, r *http.Request, subscription bool) {
+func (a app) confirmPayment(w http.ResponseWriter, r *http.Request) {
 	ctx, id := r.Context(), r.PathValue("id")
 	tx, err := a.store.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -404,11 +341,7 @@ func (a app) confirmPayment(w http.ResponseWriter, r *http.Request, subscription
 	var customer string
 	if a.store.postgres {
 		// Serialize payment confirmations for one customer before evaluating their latest paid orders.
-		account := "SELECT customer_id FROM orders WHERE id=$1"
-		if subscription {
-			account = "SELECT customer_id FROM memberships WHERE reference=$1"
-		}
-		err := tx.QueryRowContext(ctx, "SELECT id FROM customers WHERE id=("+account+") FOR NO KEY UPDATE", id).Scan(&customer)
+		err := tx.QueryRowContext(ctx, "SELECT id FROM customers WHERE id=(SELECT customer_id FROM orders WHERE id=$1) FOR NO KEY UPDATE", id).Scan(&customer)
 		if errors.Is(err, sql.ErrNoRows) {
 			err = problem(404, "Payment reference not found.")
 		}
@@ -418,20 +351,13 @@ func (a app) confirmPayment(w http.ResponseWriter, r *http.Request, subscription
 		}
 	}
 	query := "UPDATE orders SET paid_at=COALESCE(paid_at,$1) WHERE id=$2 AND customer_id IS NOT NULL AND (method<>'cod' OR delivery_status IN ('out_for_delivery','delivered')) RETURNING customer_id"
-	if subscription {
-		query = "UPDATE memberships SET paid_at=COALESCE(paid_at,$1) WHERE reference=$2 RETURNING customer_id"
-	}
 	err = tx.QueryRowContext(ctx, query, now, id).Scan(&customer)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = problem(404, "Payment reference not found.")
 	}
 	if err == nil {
-		if subscription {
-			_, err = tx.ExecContext(ctx, "UPDATE customers SET premium=1 WHERE id=$1", customer)
-		} else {
-			_, err = tx.ExecContext(ctx, `UPDATE customers SET premium=1 WHERE id=$1 AND 2=(
+		_, err = tx.ExecContext(ctx, `UPDATE customers SET premium=1 WHERE id=$1 AND 2=(
     SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=$2 ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL)`, customer, customer)
-		}
 	}
 	if err == nil {
 		err = tx.Commit()

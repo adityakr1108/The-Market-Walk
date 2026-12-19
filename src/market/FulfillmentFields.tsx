@@ -54,6 +54,7 @@ export function PriceBreakdown({ order }: { order: MarketQuote | Receipt | undef
     <div><dt>Subtotal</dt><dd>{order ? rupees.format((pricing?.subtotal ?? order.total)/100) : '—'}</dd></div>
     <div><dt>{pricing?.pin ? 'Delivery' : 'Pickup'}</dt><dd>{order ? pricing?.deliveryFee ? rupees.format(pricing.deliveryFee/100) : 'Free' : '—'}</dd></div>
     {pricing?.coupon && <div><dt>Discount ({pricing.coupon})</dt><dd>−{rupees.format(pricing.discount/100)}</dd></div>}
+    {Boolean(pricing?.premiumDiscount) && <div><dt>Premium discount (10%)</dt><dd>−{rupees.format(pricing.premiumDiscount/100)}</dd></div>}
     {pricing?.deliveryDays && <div><dt>Estimated delivery</dt><dd>{pricing.deliveryDays} {pricing.deliveryDays === 1 ? 'day' : 'days'}</dd></div>}
     <div><dt>Total</dt><dd>{order ? rupees.format(order.total/100) : '—'}</dd></div>
   </dl>;

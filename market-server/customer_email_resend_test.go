@@ -36,12 +36,13 @@ func TestResendMarketCustomerEmails(t *testing.T) {
 				}
 				var payload struct {
 					From, Subject, Text, HTML string
+					ReplyTo                   string `json:"reply_to"`
 					To                        []string
 				}
 				if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
 					t.Fatal(err)
 				}
-				if payload.From != from || len(payload.To) != 1 || payload.To[0] != tc.message.Email || !strings.HasPrefix(payload.Subject, tc.subject) {
+				if payload.From != from || payload.ReplyTo != "support@adityakr1108.tech" || len(payload.To) != 1 || payload.To[0] != tc.message.Email || !strings.HasPrefix(payload.Subject, tc.subject) {
 					t.Fatal("unexpected envelope")
 				}
 				for _, body := range []string{payload.Text, payload.HTML} {

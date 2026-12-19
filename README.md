@@ -73,6 +73,14 @@ Set `MARKET_API_ORIGIN` in the production Pages project's **Settings → Variabl
 
 `adityakr1108.tech` uses the Cloudflare nameservers `aron.ns.cloudflare.com` and `javon.ns.cloudflare.com`. Once the zone is **Active**, use **Workers & Pages → The Market Walk → Custom domains** to attach `marketwalk.adityakr1108.tech`. Cloudflare Pages creates the corresponding DNS record for a domain in the same account. If you change the hostname, update `MARKET_PUBLIC_ORIGIN` on Render and redeploy. [Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)
 
+### Redis catalog snapshot
+
+In the Cloudflare Pages project's **Settings → Variables and Secrets**, set `UPSTASH_REDIS_REST_URL` to the Upstash HTTPS REST endpoint and add `UPSTASH_REDIS_REST_TOKEN` as an encrypted secret with read and write access. Use production bindings and deploy the Pages project. The function uses the existing `MARKET_API_ORIGIN` binding to rebuild the snapshot. [Upstash REST credentials](https://upstash.com/docs/redis/features/restapi)
+
+Open `/market-api/catalog` once while Render is available to fill the cache. It stores the full public catalog and floor plan under `market-walk:public:v1:catalog`. The next request should return `X-Catalog-Cache: redis`. After five minutes, requests receive the last stored snapshot while Cloudflare refreshes it in the background. Keep Redis persistence enabled and retain the snapshot key for availability during Render outages. The live store API is the fallback when Redis is missing or unavailable.
+
+Both storefronts use the snapshot for browsing. Product images are referenced by URL. Keep product photos on static hosting if they need to load during a Render outage. Staff, checkout, and orders use the live API, which validates current stock and prices.
+
 ## Transactional email and Gmail forwarding
 
 The backend sends password resets, welcome emails, and order confirmations through Resend. The sender is `market@mail.adityakr1108.tech` and replies go to `support@adityakr1108.tech`.

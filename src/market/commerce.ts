@@ -14,7 +14,17 @@ export const useCustomer = () => useQuery({
 });
 export const useCatalog = () => useQuery({
   queryKey: ['market-store'],
-  queryFn: ({ signal }) => marketRequest<MarketStore>('store', { signal }),
+  queryFn: async ({ signal }) => {
+    if (import.meta.env.PROD) {
+      try {
+        return await marketRequest<MarketStore>('catalog', { signal, credentials: 'omit' });
+      } catch {
+        signal.throwIfAborted();
+        // Local production previews and deployments without Redis can still browse.
+      }
+    }
+    return marketRequest<MarketStore>('store', { signal });
+  },
   staleTime: 30_000,
 });
 export const mallProductHref = (id: string) => '/mall?' + new URLSearchParams({ product: id });

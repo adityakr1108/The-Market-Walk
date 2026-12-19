@@ -1,25 +1,30 @@
 const refreshAfterMs = 5 * 60 * 1000;
 const redisTimeoutMs = 1500;
 
-async function redis(env, command) {
-  const endpoint = new URL(env.UPSTASH_REDIS_REST_URL);
-  if (endpoint.protocol !== "https:" || endpoint.href !== endpoint.origin + "/") {
-    throw new Error("Expected a Redis REST origin");
-  }
+class RedisFailure extends Error {}
 
+function reportFailure(stage, error) {
+  const detail = error instanceof RedisFailure
+    ? error.message
+    : error?.name === "TimeoutError" ? "timeout" : "request failed";
+  // Log only fixed messages and HTTP statuses. Provider bodies may contain sensitive details.
+  console.warn(`[public catalog] ${stage}: ${detail}`);
+}
+
+async function redis(endpoint, token, command) {
   const response = await fetch(endpoint, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${env.UPSTASH_REDIS_REST_TOKEN}`,
+      Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(command),
     redirect: "error",
     signal: AbortSignal.timeout(redisTimeoutMs),
   });
-  if (!response.ok) throw new Error("Redis request failed");
+  if (!response.ok) throw new RedisFailure(`Upstash HTTP ${response.status}`);
   const { result, error } = await response.json();
-  if (error || result === undefined) throw new Error("Redis command failed");
+  if (error || result === undefined) throw new RedisFailure("Upstash rejected the Redis command");
   return result;
 }
 
@@ -32,21 +37,42 @@ export async function serveSnapshot(context, { key, load, valid, headers }) {
   const send = (data, source) => Response.json(data, {
     headers: { ...headers, "Cache-Control": "public, max-age=30", "X-Catalog-Cache": source },
   });
-  if (!env.UPSTASH_REDIS_REST_URL || !env.UPSTASH_REDIS_REST_TOKEN) return unavailable();
+
+  const url = env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (!url || !token) {
+    const missing = [!url && "UPSTASH_REDIS_REST_URL", !token && "UPSTASH_REDIS_REST_TOKEN"].filter(Boolean);
+    console.warn(`[public catalog] missing Cloudflare bindings: ${missing.join(", ")}`);
+    return unavailable();
+  }
+
+  let endpoint;
+  try {
+    endpoint = new URL(url);
+    if (endpoint.protocol !== "https:" || endpoint.href !== endpoint.origin + "/") {
+      throw new Error("Invalid Redis REST origin");
+    }
+  } catch {
+    console.warn("[public catalog] invalid UPSTASH_REDIS_REST_URL; expected an HTTPS origin");
+    return unavailable();
+  }
+
+  const command = (args) => redis(endpoint, token, args);
 
   async function refresh(timeoutMs) {
     const data = await load(AbortSignal.timeout(timeoutMs));
     if (!valid(data)) throw new Error("Unexpected catalog data");
     const snapshot = JSON.stringify({ savedAt: Date.now(), data });
     // Keep the last successful snapshot independently of the refresh interval.
-    await redis(env, ["SET", key, snapshot]).catch(() => {});
+    await command(["SET", key, snapshot]).catch((error) => reportFailure("Redis write", error));
     return data;
   }
 
   let snapshot;
   try {
-    snapshot = JSON.parse(await redis(env, ["GET", key]));
-  } catch {
+    snapshot = JSON.parse(await command(["GET", key]));
+  } catch (error) {
+    reportFailure("Redis read", error);
     return unavailable();
   }
 
@@ -55,15 +81,16 @@ export async function serveSnapshot(context, { key, load, valid, headers }) {
 
     context.waitUntil((async () => {
       // Throttle refresh attempts across requests, including during an origin outage.
-      const ownsRefresh = await redis(env, ["SET", key + ":refresh", "1", "NX", "EX", 60]);
+      const ownsRefresh = await command(["SET", key + ":refresh", "1", "NX", "EX", 60]);
       if (ownsRefresh === "OK") await refresh(24000);
-    })().catch(() => {}));
+    })().catch((error) => reportFailure("background refresh", error)));
     return send(snapshot.data, "stale");
   }
 
   try {
     return send(await refresh(60000), "origin");
-  } catch {
+  } catch (error) {
+    reportFailure("catalog origin", error);
     return unavailable();
   }
 }

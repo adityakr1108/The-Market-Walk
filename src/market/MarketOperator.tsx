@@ -9,6 +9,8 @@ import FulfillmentAdmin from './FulfillmentAdmin';
 import type { FulfillmentSettings } from './FulfillmentAdmin';
 import { DeliveryDetails, PriceBreakdown } from './FulfillmentFields';
 import './market.css';
+import { PremiumOrderDetails } from './PremiumOrderDetails';
+import type { PremiumOrder } from './marketTypes';
 import './operator.css';
 
 const emptyProduct = { id: '', name: '', description: '', brand: '', image: '', roomId: '', price: 0, stock: 0, category: '' };
@@ -19,7 +21,7 @@ export default function MarketOperator() {
   const [store, setStore] = useState<MarketStore>();
   const [archived, setArchived] = useState<MarketProduct[]>([]);
   const [receipts, setReceipts] = useState<Receipt[]>([]);
-  const [memberships, setMemberships] = useState<{reference: string; name: string; amount: number}[]>([]);
+  const [memberships, setMemberships] = useState<PremiumOrder[]>([]);
   const [editing, setEditing] = useState<MarketProduct>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -39,7 +41,7 @@ export default function MarketOperator() {
       marketRequest<MarketStore>('store', { signal }),
       marketRequest<MarketProduct[]>('operator/products/archived', { signal }),
       marketRequest<Receipt[]>('operator/orders', { signal }),
-      marketRequest<typeof memberships>('operator/memberships', { signal }),
+      marketRequest<PremiumOrder[]>('operator/memberships', { signal }),
       marketRequest<FulfillmentSettings>('operator/fulfillment', { signal }),
     ]);
     if (signal?.aborted) return;
@@ -99,6 +101,7 @@ export default function MarketOperator() {
     if (!editing) return;
     const values = new FormData(event.currentTarget);
     const id = editing.id;
+    const stock = Number(values.get('stock'));
     const body = {
       name: values.get('name'),
       description: values.get('description'),
@@ -106,7 +109,8 @@ export default function MarketOperator() {
       image: values.get('image'),
       roomId: values.get('roomId'),
       price: Math.round(Number(values.get('price')) * 100),
-      stock: Number(values.get('stock')),
+      stock: !id || stock !== editing.stock ? stock : undefined,
+      expectedStock: id && stock !== editing.stock ? editing.stock : undefined,
     };
     void run(async () => {
       const photo = values.get('photo');
@@ -168,7 +172,7 @@ export default function MarketOperator() {
           <button type="button" aria-pressed={section === 'premium'} onClick={() => setSection('premium')}><CreditCard size={18} /> Premium</button>
         </nav>}
         <div className="operator-content">
-          <div className="operator-title">{!store && <LockKeyhole size={25} />}<h1>{store ? {catalog:'Product catalog',receipts:'Orders and receipts',premium:'Premium payments',fulfillment:'Delivery and discounts'}[section] : 'Staff sign-in'}</h1>
+          <div className="operator-title">{!store && <LockKeyhole size={25} />}<h1>{store ? {catalog:'Product catalog',receipts:'Orders and receipts',premium:'Premium orders',fulfillment:'Delivery and discounts'}[section] : 'Staff sign-in'}</h1>
             {store && <button className="market-basket-button" type="button" disabled={busy} onClick={() => void run(refresh)}>Refresh</button>}
           </div>
           {error && <p role="alert" className="market-error">{error}</p>}
@@ -271,12 +275,12 @@ export default function MarketOperator() {
                 </div>
               </section>}
               {section === 'premium' && <section className="operator-card">
-                {memberships.length === 0 && <p className="market-empty">No pending Premium payments.</p>}
-                {memberships.map(request => <div key={request.reference} className="market-empty">
-                  <p>{request.name} · {money(request.amount, store.currency, store.locale)}</p>
-                  <p className="break-all">{request.reference}</p>
-                  <button className="market-basket-button mt-2" type="button" disabled={busy} onClick={() => confirmPayment('memberships/' + request.reference)}>Confirm Premium payment</button>
-                </div>)}
+                {memberships.length === 0 && <p className="market-empty">No Premium orders yet.</p>}
+                {memberships.map(order => <article key={order.reference} className="market-empty">
+                  <p className="mb-2 font-medium">{order.name}</p>
+                  <PremiumOrderDetails order={order} />
+                  {order.status === 'pending' && <button className="market-basket-button mt-2" type="button" disabled={busy} onClick={() => confirmPayment('memberships/' + order.reference)}>Confirm Premium payment</button>}
+                </article>)}
               </section>}
             </>
           )}

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { clearBasket, customerKey, jsonBody, useBasket, useCatalog, useCustomer } from './commerce';
+import { catalogKey, clearBasket, customerKey, jsonBody, useBasket, useCatalog, useCustomer } from './commerce';
 import { marketRequest, MarketRequestError } from './marketTypes';
-import type { Fulfillment, MarketQuote, Receipt } from './marketTypes';
+import type { Fulfillment, MarketQuote, MarketStore, Receipt } from './marketTypes';
 
 const quoteRetryDelays = [650, 1500, 3000];
 
@@ -21,7 +21,7 @@ export function useCheckout() {
   const catalog = useCatalog();
   const account = useCustomer();
   const basket = useBasket();
-  const [quote, setQuote] = useState<{ value: MarketQuote; customerId?: string; revision: number }>();
+  const [quote, setQuote] = useState<{ value: MarketQuote; customerId?: string; premium?: boolean; revision: number }>();
   const [receipt, setReceipt] = useState<Receipt>();
   const [problem, setProblem] = useState('');
   const [storefrontIssue, setStorefrontIssue] = useState<{ url?: string }>();
@@ -39,7 +39,9 @@ export function useCheckout() {
   const key = basket.key;
   const customer = account.data;
   const customerId = customer?.id;
-  const current = quote?.value.key === key && quote.customerId === customerId && quote.revision === revision ? quote.value : undefined;
+  const premium = customer?.premium;
+  const current = quote?.value.key === key && quote.customerId === customerId &&
+    quote.premium === premium && quote.revision === revision ? quote.value : undefined;
   useEffect(() => {
     setQuote(undefined);
     setProblem('');
@@ -56,7 +58,7 @@ export function useCheckout() {
         const value = await marketRequest<MarketQuote>('quote', { ...body, signal: abort.signal });
         if (abort.signal.aborted) return;
         setRecoveringQuote(false);
-        setQuote({ value, customerId, revision });
+        setQuote({ value, customerId, premium, revision });
       } catch (error) {
         if (abort.signal.aborted) return;
         const transient = error instanceof TypeError ||
@@ -81,7 +83,7 @@ export function useCheckout() {
       abort.abort();
       window.clearTimeout(timer);
     };
-  }, [basket, customerId, key, revision, customer?.premium, fulfillment]);
+  }, [basket, customerId, key, revision, premium, fulfillment]);
 
   async function checkout() {
     if (!customer || !current || placing.current || missing?.length) return;
@@ -98,7 +100,12 @@ export function useCheckout() {
       }));
       setReceipt(result);
       clearBasket(key);
-      void client.invalidateQueries({ queryKey: ['market-store'] });
+      // The receipt is committed. Read live stock once before resuming cached browsing.
+      void client.cancelQueries({ queryKey: catalogKey }).then(() => client.fetchQuery({
+        queryKey: catalogKey,
+        queryFn: ({ signal }) => marketRequest<MarketStore>('store', { signal, cache: 'no-store' }),
+        staleTime: 0,
+      })).catch(() => client.invalidateQueries({ queryKey: catalogKey }));
       void client.invalidateQueries({ queryKey: ['customer-orders'] });
     } catch (reason) {
       if (reason instanceof MarketRequestError && [401, 403, 404, 409].includes(reason.status)) setQuote(undefined);
@@ -111,7 +118,7 @@ export function useCheckout() {
         && client.getQueryData(customerKey) === customer) {
         client.setQueryData(customerKey, null);
       }
-      void client.invalidateQueries({ queryKey: ['market-store'] });
+      void client.invalidateQueries({ queryKey: catalogKey });
     } finally {
       placing.current = false;
       setBusy(false);

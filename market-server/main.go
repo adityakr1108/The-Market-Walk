@@ -80,6 +80,7 @@ func (a app) handler() http.Handler {
 	a.addOperatorAuthRoutes(mux)
 	a.addCatalogRoutes(mux)
 	a.addCustomerRoutes(mux)
+	a.addPremiumRoutes(mux)
 	a.addPhotoRoutes(mux)
 	a.addFulfillmentRoutes(mux)
 	mux.HandleFunc("GET /market-api/health", func(w http.ResponseWriter, r *http.Request) {

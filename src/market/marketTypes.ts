@@ -26,6 +26,25 @@ export interface Receipt {
   items: { productId: string; name: string; quantity: number; unitPrice: number }[];
 }
 
+export type PremiumPlanId = '30-days' | '6-months' | '1-year';
+
+export interface PremiumPlan {
+  id: PremiumPlanId;
+  label: string;
+  amount: number;
+}
+
+export interface PremiumOrder {
+  reference: string;
+  plan: PremiumPlanId | 'legacy';
+  amount: number;
+  status: 'pending' | 'active' | 'expired';
+  requestedAt?: string;
+  startsAt?: string;
+  endsAt?: string;
+  name?: string;
+}
+
 export interface MarketQuote {
   key: string;
   total: number;
@@ -43,6 +62,7 @@ export interface Fulfillment {
 export interface OrderPricing extends Partial<Fulfillment> {
   subtotal: number;
   discount: number;
+  premiumDiscount?: number;
   deliveryFee: number;
   deliveryDays?: number;
   recipient?: string;

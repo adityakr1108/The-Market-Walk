@@ -162,7 +162,8 @@ export default function CounterCheckout({ onDisplay, onClose, showGoogle }: {
             const scanning = active?.productId === product.id;
             return <li key={product.id} className={scanning ? 'till-item-active' : undefined}>
               {product.image && <img src={product.image} alt="" />}
-              <span><b>{product.name}</b><small>{job ? `${scanned} of ${quantity} scanned` : `Qty ${quantity}`}</small></span>
+              <span><b>{product.name}</b><small>{money(product.price, catalog.data.currency, catalog.data.locale)} each</small>
+                <small>{job ? `${scanned} of ${quantity} scanned` : `Qty ${quantity}`}</small></span>
               {checked ? <Check size={17} aria-hidden="true" /> :
                 <button type="button" className="market-back" aria-label={'Remove ' + product.name} disabled={busy || !!job} onClick={() => setQuantity(product.id,0)}>Remove</button>}
             </li>;
@@ -177,7 +178,6 @@ export default function CounterCheckout({ onDisplay, onClose, showGoogle }: {
         {account.error && <div><p role="alert">{account.error.message}</p>
           <button className="market-back" type="button" onClick={() => void account.refetch()}>Retry account check</button></div>}
         {!job && <FulfillmentFields draft={draft} onChange={setDraft} apply={applyFulfillment} busy={busy} changed={needsUpdate} />}
-        {!job && <PriceBreakdown order={needsUpdate ? undefined : current} />}
         {invalidStock && <p className="market-error" role="alert">The basket exceeds available stock. Remove the affected item before scanning.</p>}
         {recoveringQuote && <p role="status">Updating your bill…</p>}
         {storefrontIssue && <p role="alert">

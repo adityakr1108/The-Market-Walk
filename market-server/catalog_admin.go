@@ -10,13 +10,14 @@ import (
 )
 
 type catalogEdit struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Brand       string `json:"brand"`
-	Image       string `json:"image"`
-	RoomID      string `json:"roomId"`
-	Price       *int64 `json:"price"`
-	Stock       *int64 `json:"stock"`
+	Name          string `json:"name"`
+	Description   string `json:"description"`
+	Brand         string `json:"brand"`
+	Image         string `json:"image"`
+	RoomID        string `json:"roomId"`
+	Price         *int64 `json:"price"`
+	Stock         *int64 `json:"stock"`
+	ExpectedStock *int64 `json:"expectedStock"`
 }
 
 func (s *StoreDB) saveCatalogProduct(ctx context.Context, id string, edit catalogEdit) (Product, error) {
@@ -27,7 +28,8 @@ func (s *StoreDB) saveCatalogProduct(ctx context.Context, id string, edit catalo
 	image, imageErr := url.Parse(edit.Image)
 	if edit.Name == "" || len(edit.Name) > 160 || edit.Description == "" || len(edit.Description) > 3000 ||
 		edit.Brand == "" || len(edit.Brand) > 120 || edit.Price == nil || *edit.Price < 0 || *edit.Price > 1_000_000_000 ||
-		edit.Stock == nil || *edit.Stock < 0 || *edit.Stock > 100_000 {
+		(id == "" && edit.Stock == nil) || (edit.Stock != nil && (*edit.Stock < 0 || *edit.Stock > 100_000)) ||
+		(edit.ExpectedStock != nil && (id == "" || edit.Stock == nil || *edit.ExpectedStock < 0 || *edit.ExpectedStock > 100_000)) {
 		return Product{}, problem(http.StatusBadRequest, "Provide a name, description, brand, valid INR price and stock count.")
 	}
 	if imageErr != nil || len(edit.Image) > 2000 || image.User != nil || !(image.Scheme == "https" && image.Hostname() != "" ||
@@ -57,8 +59,9 @@ func (s *StoreDB) saveCatalogProduct(ctx context.Context, id string, edit catalo
 		return Product{}, err
 	}
 	p := Product{ID: id, Name: edit.Name, Description: edit.Description, Category: category, Brand: edit.Brand,
-		Image: edit.Image, RoomID: edit.RoomID, Price: *edit.Price, Stock: *edit.Stock}
+		Image: edit.Image, RoomID: edit.RoomID, Price: *edit.Price}
 	if id == "" {
+		p.Stock = *edit.Stock
 		p.ID, err = newID()
 		if err != nil {
 			return Product{}, err
@@ -66,11 +69,14 @@ func (s *StoreDB) saveCatalogProduct(ctx context.Context, id string, edit catalo
 		_, err = tx.ExecContext(ctx, `INSERT INTO products (name,description,category,brand,image,price,stock,room_id,id,catalog_edited)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,1)`, p.Name, p.Description, p.Category, p.Brand, p.Image, p.Price, p.Stock, p.RoomID, p.ID)
 	} else {
-		var result sql.Result
-		result, err = tx.ExecContext(ctx, `UPDATE products SET name=$1,description=$2,category=$3,brand=$4,image=$5,price=$6,stock=$7,room_id=$8,catalog_edited=1
-			WHERE id=$9 AND room_id IS NOT NULL AND archived=0`, p.Name, p.Description, p.Category, p.Brand, p.Image, p.Price, p.Stock, p.RoomID, p.ID)
-		if err == nil {
-			err = requireCatalogRow(result)
+		err = tx.QueryRowContext(ctx, `UPDATE products SET name=$1,description=$2,category=$3,brand=$4,image=$5,price=$6,stock=COALESCE($7,stock),room_id=$8,catalog_edited=1
+			WHERE id=$9 AND room_id IS NOT NULL AND archived=0 AND stock=COALESCE($10,stock)
+			RETURNING stock`, p.Name, p.Description, p.Category, p.Brand, p.Image, p.Price, edit.Stock, p.RoomID, p.ID, edit.ExpectedStock).Scan(&p.Stock)
+		if errors.Is(err, sql.ErrNoRows) {
+			if edit.ExpectedStock != nil {
+				return Product{}, problem(http.StatusConflict, "Stock changed while you were editing. Refresh the catalog and reopen this product.")
+			}
+			return Product{}, problem(http.StatusNotFound, "Product not found.")
 		}
 	}
 	if err != nil {

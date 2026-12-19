@@ -344,7 +344,7 @@ const ProductDetail: React.FC = () => {
               </span>
             </div>
 
-            {product.isPremiumExclusive && !user?.premium ? <Button asChild className="w-full btn-primary text-lg py-6"><Link to="/profile">Unlock Premium</Link></Button> : <Button
+            {product.isPremiumExclusive && !user?.premium ? <Button asChild className="w-full btn-primary text-lg py-6"><Link to="/profile#premium">View Premium plans</Link></Button> : <Button
               onClick={handleAddToCart}
               disabled={!product.inStock || product.stock <= 0}
               className="w-full btn-primary text-lg py-6 disabled:opacity-50"

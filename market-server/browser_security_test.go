@@ -115,8 +115,20 @@ func TestStorefrontBrowserAndCheckoutGuards(t *testing.T) {
 	request("POST", "/market-api/quote", "{"+basket+"}", "https://another.market.example", "same-origin", nil, 403)
 	const order = "{" + basket + `,"expectedTotal":15900,"method":"counter"}`
 	const wrong = "{" + basket + `,"expectedTotal":1,"method":"counter"}`
+	stock := func() int64 {
+		t.Helper()
+		var quantity int64
+		if err := store.db.QueryRowContext(t.Context(), "SELECT stock FROM products WHERE id='in-toor-dal'").Scan(&quantity); err != nil {
+			t.Fatal(err)
+		}
+		return quantity
+	}
+	before := stock()
 	request("POST", "/market-api/orders", order, public, "same-origin", nil, 401)
 	request("POST", "/market-api/orders", wrong, public, "same-origin", next, 409)
+	if got := stock(); got != before {
+		t.Fatalf("failed checkout changed stock from %d to %d", before, got)
+	}
 	orderResponse := request("POST", "/market-api/orders", order, public, "same-origin", next, 201)
 	var receipt Receipt
 	if err := json.Unmarshal(orderResponse.Body.Bytes(), &receipt); err != nil {
@@ -134,6 +146,29 @@ func TestStorefrontBrowserAndCheckoutGuards(t *testing.T) {
 	var again Receipt
 	if err := json.Unmarshal(replay.Body.Bytes(), &again); err != nil || again.ID != receipt.ID {
 		t.Fatal("checkout replay created a different receipt")
+	}
+	if got := stock(); got != before-1 {
+		t.Fatalf("checkout and replay left stock at %d, want %d", got, before-1)
+	}
+	product, err := readProduct(store.db.QueryRowContext(t.Context(), "SELECT "+productFields+" FROM products WHERE id='in-toor-dal'"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := catalogEdit{Name: product.Name, Description: product.Description, Brand: product.Brand,
+		Image: product.Image, RoomID: product.RoomID, Price: &product.Price}
+	saved, err := store.saveCatalogProduct(t.Context(), product.ID, edit)
+	if err != nil || saved.Stock != before-1 {
+		t.Fatalf("product edit did not preserve current stock, got %d and %v", saved.Stock, err)
+	}
+	restock := before + 8
+	edit.Stock, edit.ExpectedStock = &restock, &before
+	if _, err := store.saveCatalogProduct(t.Context(), product.ID, edit); err == nil || stock() != before-1 {
+		t.Fatalf("stale admin edit should leave stock at %d, got %d and %v", before-1, stock(), err)
+	}
+	edit.ExpectedStock = &saved.Stock
+	saved, err = store.saveCatalogProduct(t.Context(), product.ID, edit)
+	if err != nil || saved.Stock != restock || stock() != restock {
+		t.Fatalf("restock should set stock to %d, got %d and %v", restock, saved.Stock, err)
 	}
 
 	second := request("POST", register, `{"name":"Second buyer","email":"second@example.test","mobile":"9876543211","password":"River!7q"}`, public, "same-origin", nil, 201)

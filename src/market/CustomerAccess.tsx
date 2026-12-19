@@ -8,8 +8,9 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { customerKey, jsonBody, rupees, signOutCustomer, useCustomer } from './commerce';
 import { MarketRequestError, marketRequest, warmAccountApi } from './marketTypes';
 import type { Customer } from './commerce';
-import type { Receipt } from './marketTypes';
-import { DeliveryDetails } from './FulfillmentFields';
+import type { PremiumOrder, PremiumPlan, PremiumPlanId, Receipt } from './marketTypes';
+import { PremiumOrderDetails } from './PremiumOrderDetails';
+import { DeliveryDetails, PriceBreakdown } from './FulfillmentFields';
 import { GoogleCustomerAccess } from './GoogleCustomerAccess';
 import './customer-access.css';
 
@@ -193,6 +194,7 @@ export function Account({ registration = false }: { registration?: boolean }) {
   const passwordReset = location.state?.passwordReset === true;
   const account = useCustomer();
   const customer = account.data;
+  const customerId = customer?.id;
   const navigate = useNavigate();
   const ordersOnly = location.pathname === '/orders';
   const [message,setMessage] = useState('');
@@ -202,6 +204,25 @@ export function Account({ registration = false }: { registration?: boolean }) {
     queryFn: () => marketRequest<Receipt[]>('customer/orders'),
     enabled: Boolean(customer) && reset === null && ordersOnly,
   });
+  const [selectedPlan, setSelectedPlan] = useState<PremiumPlanId>('30-days');
+  const premiumKey = ['customer-premium', customer?.id];
+  const premium = useQuery({
+    queryKey: premiumKey,
+    queryFn: ({ signal }) => marketRequest<{ plans: PremiumPlan[]; orders: PremiumOrder[] }>('customer/premium', { signal }),
+    enabled: Boolean(customer) && reset === null,
+  });
+  const pendingPremium = premium.data?.orders.find(order => order.status === 'pending');
+  const activePremium = premium.data?.orders.find(order => order.status === 'active');
+  const plan = premium.data?.plans.find(item => item.id === selectedPlan) ?? premium.data?.plans[0];
+
+  useEffect(() => {
+    if (!customerId || location.hash !== '#premium') return;
+    const frame = window.requestAnimationFrame(() => {
+      document.getElementById('premium')?.scrollIntoView({ block: 'start' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [customerId, location.hash]);
+
   async function refreshPaymentStatus() {
     setBusy(true);
     setMessage('');
@@ -210,6 +231,7 @@ export function Account({ registration = false }: { registration?: boolean }) {
       if (client.getQueryData<Customer>(customerKey) === customer) {
         client.setQueryData(customerKey, updated);
         void client.invalidateQueries({ queryKey: ['customer-orders', customer?.id] });
+        void premium.refetch();
       }
     } catch (reason) {
       if (reason instanceof MarketRequestError && reason.status === 401
@@ -221,10 +243,13 @@ export function Account({ registration = false }: { registration?: boolean }) {
   }
 
   async function beginPremium() {
+    if (!plan || !customer) return;
     setBusy(true);
     try {
-      const request = await marketRequest<{reference: string}>('customer/premium', jsonBody({}));
-      setMessage('₹99 payment request ' + request.reference + '. Pay at the service counter and ask staff to confirm it.');
+      const request = await marketRequest<PremiumOrder>('customer/premium', jsonBody({ plan: plan.id }));
+      client.setQueryData<{ plans: PremiumPlan[]; orders: PremiumOrder[] }>(premiumKey, current =>
+        current ? { ...current, orders: [request, ...current.orders.filter(order => order.reference !== request.reference)] } : current);
+      setMessage('Premium request saved. Give the reference below to staff at the counter.');
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : 'Could not start your Premium request.');
     } finally { setBusy(false); }
@@ -257,12 +282,24 @@ export function Account({ registration = false }: { registration?: boolean }) {
       <CardContent className="space-y-3 pt-6">
         {orders.isPending && <p role="status">Loading orders…</p>}
         {orders.error && <p role="alert">{orders.error.message}</p>}
-        {orders.data?.length === 0 && <p>No orders yet. <Link className="underline" to="/shop">Browse products</Link></p>}
+        {orders.data?.length === 0 && <p>No product orders yet. <Link className="underline" to="/shop">Browse products</Link></p>}
         {orders.data?.map(order => <details key={order.id} className="customer-receipt">
           <summary><strong>{order.number}</strong><span>{rupees.format(order.total / 100)}</span><span>{order.paidAt ? 'Paid' : order.method === 'cod' ? 'Cash on delivery' : 'Payment due'}</span></summary>
           <DeliveryDetails order={order} />
+          <PriceBreakdown order={order} />
           <ul className="mt-2">{order.items.map(line => <li key={line.productId}>{line.quantity} × {line.name}</li>)}</ul>
         </details>)}
+      </CardContent>
+    </Card>
+    <Card className="galaxy-card">
+      <CardHeader><CardTitle>Premium orders</CardTitle></CardHeader>
+      <CardContent className="space-y-3">
+        {premium.isPending && <p role="status">Loading Premium orders…</p>}
+        {premium.error && <p role="alert">{premium.error.message}</p>}
+        {premium.data?.orders.length === 0 && <p>No Premium orders yet.</p>}
+        {premium.data?.orders.map(order => <article key={order.reference} className="customer-receipt">
+          <PremiumOrderDetails order={order} />
+        </article>)}
       </CardContent>
     </Card>
   </div>;
@@ -305,14 +342,31 @@ export function Account({ registration = false }: { registration?: boolean }) {
           </>}
         </CardContent>
       </Card>
-      <Card className="galaxy-card customer-profile-membership">
+      <Card id="premium" className="galaxy-card customer-profile-membership scroll-mt-24">
         <CardHeader><CardTitle>Premium Market</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          <p>{customer.premium ? 'Premium active' : customer.paidOrders + ' of your 2 most recent orders paid'}</p>
-          {!customer.premium && <p className="text-sm text-muted-foreground">Pay your two most recent orders or request Premium for ₹99. Staff confirm payment at the counter.</p>}
+          {activePremium ? <PremiumOrderDetails order={activePremium} /> :
+            customer.premium && <p>Premium access active</p>}
+          <p className="text-sm text-muted-foreground">Active Premium members automatically get an extra 10% off merchandise after coupons.</p>
+          {premium.isPending && <p role="status">Checking Premium status…</p>}
+          {premium.error && <p role="alert">{premium.error.message}</p>}
+          {pendingPremium && <div className="customer-receipt">
+            <PremiumOrderDetails order={pendingPremium} />
+            <p className="mt-2 text-sm">Show the reference to staff when you pay at the counter.</p>
+          </div>}
+          {!customer.premium && !pendingPremium && plan && <fieldset className="space-y-2">
+            <legend className="font-medium">Choose a Premium plan</legend>
+            <p className="text-sm text-muted-foreground">You can buy a plan without placing any orders. The plan starts when staff confirm payment.</p>
+            {premium.data?.plans.map(item => <label key={item.id} className="flex items-center gap-2">
+              <input type="radio" name="premium-plan" checked={plan.id === item.id} disabled={busy}
+                onChange={() => setSelectedPlan(item.id)} />
+              {item.label} <span className="text-muted-foreground">{rupees.format(item.amount / 100)}</span>
+            </label>)}
+            <Button type="button" disabled={busy} onClick={() => void beginPremium()}>Request Premium payment</Button>
+            <p className="text-sm text-muted-foreground">You can also earn Premium by paying two recent orders ({customer.paidOrders} of 2 paid).</p>
+          </fieldset>}
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" disabled={busy} onClick={() => void refreshPaymentStatus()}>Refresh payment status</Button>
-            {!customer.premium && <Button type="button" disabled={busy} onClick={() => void beginPremium()}>Start ₹99 Premium payment</Button>}
             <Button asChild variant="outline"><Link to="/shop?premium=true">View Premium products</Link></Button>
           </div>
         </CardContent>

@@ -21,17 +21,46 @@ import (
 
 var scriptDeploymentPath = regexp.MustCompile("^/macros/s/[A-Za-z0-9_-]+/exec$")
 
-func configuredRecoveryMailer() recoveryMailer {
+type customerMail struct {
+	Kind          string `json:"kind,omitempty"`
+	Email         string `json:"email"`
+	ResetURL      string `json:"resetUrl,omitempty"`
+	OrderNumber   string `json:"orderNumber,omitempty"`
+	OrderTotal    string `json:"orderTotal,omitempty"`
+	PaymentMethod string `json:"paymentMethod,omitempty"`
+}
+
+func configuredCustomerMailers() (recoveryMailer, func(customerMail)) {
 	endpoint := strings.TrimSpace(os.Getenv("MARKET_GOOGLE_SCRIPT_URL"))
 	secret := strings.TrimSpace(os.Getenv("MARKET_GOOGLE_SCRIPT_SECRET"))
 	if endpoint == "" && secret == "" {
-		return resendRecoveryMailer(os.Getenv("MARKET_RESEND_API_KEY"), os.Getenv("MARKET_RECOVERY_FROM"))
+		return resendRecoveryMailer(os.Getenv("MARKET_RESEND_API_KEY"), os.Getenv("MARKET_RECOVERY_FROM")), nil
 	}
-	mailer := googleScriptRecoveryMailer(endpoint, secret, googleScriptRecoveryClient())
+	mailer := googleScriptCustomerMailer(endpoint, secret, googleScriptRecoveryClient())
 	if mailer == nil {
-		log.Print("Google Apps Script recovery is disabled: check the deployment URL and shared secret.")
+		log.Print("Google Apps Script customer email is disabled: check the deployment URL and shared secret.")
+		return nil, nil
 	}
-	return mailer
+	recovery := func(ctx context.Context, email, link string) error {
+		return mailer(ctx, customerMail{Email: email, ResetURL: link})
+	}
+	slots := make(chan struct{}, 8)
+	notify := func(message customerMail) {
+		select {
+		case slots <- struct{}{}:
+			go func() {
+				defer func() { <-slots }()
+				ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+				defer cancel()
+				if err := mailer(ctx, message); err != nil {
+					log.Printf("could not send customer %s email: %v", message.Kind, err)
+				}
+			}()
+		default:
+			log.Printf("could not send customer %s email: mail relay is busy", message.Kind)
+		}
+	}
+	return recovery, notify
 }
 
 func googleScriptRecoveryClient() *http.Client {
@@ -49,20 +78,19 @@ func googleScriptRecoveryClient() *http.Client {
 	}
 }
 
-func googleScriptRecoveryMailer(endpoint, secret string, client *http.Client) recoveryMailer {
+func googleScriptCustomerMailer(endpoint, secret string, client *http.Client) func(context.Context, customerMail) error {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Scheme != "https" || u.Host != "script.google.com" || u.User != nil ||
 		u.Fragment != "" || u.RawQuery != "" || u.ForceQuery || !scriptDeploymentPath.MatchString(u.EscapedPath()) ||
 		len(secret) < 32 {
 		return nil
 	}
-	return func(ctx context.Context, email, link string) error {
+	return func(ctx context.Context, message customerMail) error {
 		payload, err := json.Marshal(struct {
-			Email    string `json:"email"`
-			ResetURL string `json:"resetUrl"`
+			customerMail
 			IssuedAt int64  `json:"issuedAt"`
 			Nonce    string `json:"nonce"`
-		}{email, link, time.Now().Unix(), hex.EncodeToString(randBytes(16))})
+		}{message, time.Now().Unix(), hex.EncodeToString(randBytes(16))})
 		if err != nil {
 			return err
 		}

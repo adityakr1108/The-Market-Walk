@@ -50,12 +50,8 @@ func TestCustomerEmailRecovery(t *testing.T) {
 	}
 	const address = "buyer@example.test"
 	const customer = "/market-api/customer"
-	account := request("POST", customer+"/register", map[string]string{"email": address, "name": "Market buyer", "mobile": "9876543210"}, nil, 201)
+	account := request("POST", customer+"/register", map[string]string{"email": address, "name": "Market buyer", "mobile": "9876543210", "password": "River!7q"}, nil, 201)
 	cookie := account.Result().Cookies()[0]
-	var signup struct{ Password string }
-	if err := json.Unmarshal(account.Body.Bytes(), &signup); err != nil {
-		t.Fatal(err)
-	}
 
 	unknown := request("POST", customer+"/recovery", map[string]string{"email": "unknown@example.test"}, nil, 202)
 	known := request("POST", customer+"/recovery", map[string]string{"email": address}, nil, 202)
@@ -69,12 +65,15 @@ func TestCustomerEmailRecovery(t *testing.T) {
 			t.Fatal("reset was not delivered to the account inbox with the storefront fragment link")
 		}
 		token := strings.TrimPrefix(link.Fragment, "reset=")
-		const newPassword = "four long words make a passphrase"
+		for _, weak := range []string{"AB3!xyz", "password12!", "Market@12WalkXYZq"} {
+			request("POST", customer+"/recovery/complete", map[string]string{"token": token, "password": weak}, cookie, 400)
+		}
+		const newPassword = "Trail!8x"
 		reset := map[string]string{"token": token, "password": newPassword}
 		request("POST", customer+"/recovery/complete", reset, cookie, 200)
 		request("POST", customer+"/recovery/complete", reset, nil, 400)
 		request("GET", customer, nil, cookie, 401)
-		request("POST", customer+"/login", map[string]string{"email": address, "password": signup.Password}, nil, 401)
+		request("POST", customer+"/login", map[string]string{"email": address, "password": "River!7q"}, nil, 401)
 		request("POST", customer+"/login", map[string]string{"email": address, "password": newPassword}, nil, 200)
 	case <-time.After(3 * time.Second):
 		t.Fatal("no recovery email delivered to test inbox")

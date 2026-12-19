@@ -79,11 +79,11 @@ func TestGoogleRecoveryRelay(t *testing.T) {
 				}
 				return response, nil
 			})
-			mailer := googleScriptRecoveryMailer(endpoint, secret, client)
+			mailer := googleScriptCustomerMailer(endpoint, secret, client)
 			if mailer == nil {
 				t.Fatal("valid Google deployment URL was rejected")
 			}
-			err := mailer(context.Background(), email, link)
+			err := mailer(context.Background(), customerMail{Email: email, ResetURL: link})
 			if (tc.wantError == "" && err != nil) || (tc.wantError != "" && (err == nil || !strings.Contains(err.Error(), tc.wantError))) {
 				t.Fatalf("send error = %v, want %q", err, tc.wantError)
 			}
@@ -92,8 +92,8 @@ func TestGoogleRecoveryRelay(t *testing.T) {
 			}
 		})
 	}
-	if googleScriptRecoveryMailer("https://script.google.com/macros/s/script-id/dev", secret, nil) != nil ||
-		googleScriptRecoveryMailer(endpoint, "too short", nil) != nil {
+	if googleScriptCustomerMailer("https://script.google.com/macros/s/script-id/dev", secret, nil) != nil ||
+		googleScriptCustomerMailer(endpoint, "too short", nil) != nil {
 		t.Fatal("invalid Google relay configuration accepted")
 	}
 }

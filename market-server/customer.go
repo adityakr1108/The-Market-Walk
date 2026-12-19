@@ -134,7 +134,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 		if limited(w, r) {
 			return
 		}
-		var in struct{ Name, Email, Mobile string }
+		var in struct{ Name, Email, Mobile, Password string }
 		if err := decode(w, r, &in); err != nil {
 			apiError(w, err)
 			return
@@ -150,14 +150,17 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 		if !strings.HasPrefix(in.Mobile, "+") {
 			in.Mobile = "+91" + in.Mobile
 		}
+		if err := validateNewCustomerPassword(in.Password); err != nil {
+			apiError(w, err)
+			return
+		}
 		id, err := newID()
 		if err != nil {
 			apiError(w, err)
 			return
 		}
-		password := base64.RawURLEncoding.EncodeToString(randBytes(18))
 		salt := randBytes(16)
-		hash := passwordHash(password, salt)
+		hash := passwordHash(in.Password, salt)
 		tx, err := a.store.db.BeginTx(r.Context(), nil)
 		if err != nil {
 			apiError(w, err)
@@ -186,7 +189,10 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 			return
 		}
 		a.setCustomerCookie(w, r, session, sessionDuration)
-		jsonResponse(w, 201, map[string]any{"password": password, "customer": Customer{ID: id, Name: in.Name, Email: in.Email, Mobile: in.Mobile}})
+		if a.notifyCustomer != nil {
+			a.notifyCustomer(customerMail{Kind: "welcome", Email: in.Email})
+		}
+		jsonResponse(w, 201, map[string]any{"customer": Customer{ID: id, Name: in.Name, Email: in.Email, Mobile: in.Mobile}})
 	})
 	mux.HandleFunc("POST /market-api/customer/login", func(w http.ResponseWriter, r *http.Request) {
 		if limited(w, r) {

@@ -1,6 +1,6 @@
-# Send password reset emails from Gmail
+# Send customer emails from Gmail
 
-The Market Walk can send reset emails through Google Apps Script over HTTPS on Render Free. Sign in to Apps Script with the Gmail account you want to send from. The script sends from that account when deployed to execute as its owner. No Gmail password or app password is needed.
+The Market Walk can send password resets, welcome emails, and order confirmations through Google Apps Script over HTTPS on Render Free. Sign in to Apps Script with the Gmail account you want to send from. The script sends from that account when deployed to execute as its owner. No Gmail password or app password is needed.
 
 ## 1. Create the Apps Script web app
 
@@ -35,7 +35,13 @@ In **The-Market-Walk → Environment**, set these variables.
 
 Merge the backend change and deploy the updated Render service. This integration uses the existing Cloudflare Pages frontend. When either Google relay variable is present, the backend uses the Google configuration. Remove both Google variables to return to Resend if the Resend variables are still configured.
 
-## 3. Test from the storefront
+## 3. Update an existing deployment
+
+If your Gmail password resets already work, paste the updated script into the existing `Code.gs` file. Select **Deploy → Manage deployments → Edit → New version → Deploy**. Keep the current deployment URL and script properties. Then deploy the updated Go backend. [Update Apps Script deployments](https://developers.google.com/apps-script/concepts/deployments)
+
+All three messages use the shared Market Walk HTML layout with a plain-text fallback. The welcome email is sent after a new account is created. The confirmation is sent after a new order is placed. Older accounts and orders are not backfilled, and repeated checkout requests for the same order do not send another confirmation. A failed email does not undo registration or checkout. Check Render logs for failed sends and the Gmail Sent folder for the welcome and order confirmation subjects.
+
+## 4. Test from the storefront
 
 1. Use a registered customer email you control. Open [Customer sign-in](https://the-market-walk.pages.dev/profile), select **Forgot password?**, and submit that email.
 2. Check that the email came from your Gmail address. Open the reset link within 30 minutes, change the password, and sign in again.

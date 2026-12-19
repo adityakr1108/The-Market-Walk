@@ -14,6 +14,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -106,8 +107,8 @@ func (a app) addRecoveryRoutes(mux *http.ServeMux, limited func(http.ResponseWri
 			apiError(w, problem(400, "This reset link is invalid or expired. Request a new link."))
 			return
 		}
-		if len(in.Password) > 128 || utf8.RuneCountInString(in.Password) < 15 {
-			apiError(w, problem(400, "Use a password of at least 15 characters and at most 128 bytes."))
+		if err := validateNewCustomerPassword(in.Password); err != nil {
+			apiError(w, err)
 			return
 		}
 		if err := a.resetCustomerPassword(r.Context(), sha256.Sum256(token), in.Password); err != nil {
@@ -117,6 +118,56 @@ func (a app) addRecoveryRoutes(mux *http.ServeMux, limited func(http.ResponseWri
 		a.setCustomerCookie(w, r, "", -1)
 		jsonResponse(w, http.StatusOK, map[string]bool{"passwordChanged": true})
 	})
+}
+
+func validateNewCustomerPassword(password string) error {
+	switch resetPasswordScore(password) {
+	case 0:
+		return problem(400, "Use a password with 8 to 16 characters.")
+	case 1:
+		return problem(400, "Choose a moderate or strong password. Avoid common words and repeated characters.")
+	default:
+		return nil
+	}
+}
+
+// Keep this estimate in sync with resetPasswordScore in CustomerAccess.tsx.
+func resetPasswordScore(password string) int {
+	length := utf8.RuneCountInString(password)
+	if length < 8 || length > 16 {
+		return 0
+	}
+	// Common choices and simple keyboard or number patterns stay weak.
+	folded := strings.ToLower(password)
+	for _, pattern := range []string{"password", "passw0rd", "qwerty", "123456", "letmein", "changeme", "welcome"} {
+		if strings.Contains(folded, pattern) {
+			return 1
+		}
+	}
+
+	unique := make(map[rune]struct{}, length)
+	var letter, upper, number, symbol bool
+	for _, character := range password {
+		unique[character] = struct{}{}
+		letter = letter || unicode.Is(unicode.Ll, character) || unicode.Is(unicode.Lo, character)
+		upper = upper || unicode.Is(unicode.Lu, character)
+		number = number || unicode.IsNumber(character)
+		symbol = symbol || unicode.IsPunct(character) || unicode.IsSymbol(character)
+	}
+	groups := 0
+	for _, present := range []bool{letter, upper, number, symbol} {
+		if present {
+			groups++
+		}
+	}
+	switch {
+	case length >= 12 && len(unique) >= 8 && groups >= 3:
+		return 3
+	case len(unique) >= 6 && (groups >= 2 || length >= 12):
+		return 2
+	default:
+		return 1
+	}
 }
 
 func (a app) sendPasswordReset(ctx context.Context, email string) error {

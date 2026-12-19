@@ -55,6 +55,8 @@ In **Render → Environment**, configure:
 
 In Supabase, open **Connect** to get the session pooler URL. In the database settings, download the CA certificate. Upload it in Render as a **Secret File** named `supabase-ca.crt`. Keep database credentials and mail keys on Render. For an existing SQLite installation, follow the [SQLite import instructions](docs/market-deployment.md#1-set-up-supabase) before the first PostgreSQL startup. [Render environment and secret files](https://render.com/docs/configure-environment-variables)
 
+Customer sessions issued by this release last 24 hours. Render uses the existing Upstash REST URL and token for the session index. Redis holds a session-token fingerprint and customer ID. PostgreSQL remains authoritative for expiration and revocation, including password resets. Existing customer sessions retain their original expiration.
+
 ## Deploy the frontend on Cloudflare Pages
 
 | Setting | Value |

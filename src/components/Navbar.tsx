@@ -7,8 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { ThemeToggle } from './ThemeToggle';
 import { ShoppingMode } from './ShoppingMode';
 import { useQueryClient } from '@tanstack/react-query';
-import { customerKey, useBasket, useCustomer } from '@/market/commerce';
-import { marketRequest } from '@/market/marketTypes';
+import { signOutCustomer, useBasket, useCustomer } from '@/market/commerce';
 import { toast } from '@/hooks/use-toast';
 
 const links = [
@@ -18,7 +17,7 @@ const links = [
 ];
 
 export function Navbar() {
-  const { data: user } = useCustomer();
+  const { data: user, isPending } = useCustomer();
   const client = useQueryClient();
   const basket = useBasket();
   const [query, setQuery] = useState('');
@@ -66,12 +65,13 @@ export function Navbar() {
                 <DropdownMenuItem asChild><Link to="/profile">Profile</Link></DropdownMenuItem>
                 <DropdownMenuItem asChild><Link to="/orders">Orders</Link></DropdownMenuItem>
                 <DropdownMenuItem asChild><Link to="/wishlist">Wishlist</Link></DropdownMenuItem>
-                <DropdownMenuItem onClick={() => { void marketRequest('customer/logout',{method:'POST'}).then(() => {
-                  client.setQueryData(customerKey,null);
+                <DropdownMenuItem onClick={() => { void signOutCustomer(client).then(() => {
                   navigate('/store');
                 }).catch(error => toast({title:error.message,variant:'destructive'})); }}>Sign out</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+          ) : isPending ? (
+            <span className="store-sign-in" role="status">Checking account…</span>
           ) : (
             <Link to="/sign-in" state={{ from: location.pathname + location.search }} className="store-sign-in">Sign in</Link>
           )}

@@ -1,17 +1,34 @@
 import { useSyncExternalStore } from 'react';
-import { skipToken, useQuery } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import type { Product } from '@/lib/database';
-import { marketRequest } from './marketTypes';
+import { MarketRequestError, marketRequest } from './marketTypes';
 import type { MarketProduct, MarketStore } from './marketTypes';
 
-export interface Customer { id: string; name: string; email: string; mobile: string; premium: boolean; paidOrders: number }
+export interface Customer { id: string; name: string; email: string; mobile: string; premium: boolean; paidOrders: number; googleLinked?: boolean }
 export const customerKey = ['market-customer'];
 export const useCustomer = () => useQuery({
   queryKey: customerKey,
-  // Sign-in writes the verified customer here. Opening a page never restores it over the network.
-  initialData: null as Customer | null,
-  queryFn: skipToken,
+  queryFn: async ({ signal }) => {
+    try {
+      return await marketRequest<Customer>('customer', {
+        signal: AbortSignal.any([signal, AbortSignal.timeout(25_000)]),
+      });
+    } catch (error) {
+      if (error instanceof MarketRequestError && error.status === 401) return null;
+      throw error;
+    }
+  },
+  staleTime: 60_000,
+  retry: 2,
 });
+
+export async function signOutCustomer(client: QueryClient) {
+  await marketRequest('customer/logout', { method: 'POST' });
+  await client.cancelQueries({ queryKey: customerKey });
+  client.setQueryData(customerKey, null);
+  client.removeQueries({ queryKey: ['customer-orders'] });
+}
 export const useCatalog = () => useQuery({
   queryKey: ['market-store'],
   queryFn: async ({ signal }) => {

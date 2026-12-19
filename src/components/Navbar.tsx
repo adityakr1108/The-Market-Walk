@@ -104,7 +104,7 @@ export function StoreFooter() {
       <div className="store-container flex flex-wrap items-center justify-between gap-5 py-8">
         <Link to="/store" className="store-brand"><span className="store-brand-icon"><ShoppingBag size={18} aria-hidden="true" /></span>The Market Walk</Link>
         <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm text-muted-foreground">
-          <Link to="/shop">Shop</Link><Link to="/about">About</Link><Link to="/contact">Contact</Link><Link to="/admin-login">Admin</Link>
+          <Link to="/shop">Shop</Link><Link to="/about">About</Link><Link to="/contact">Contact</Link><Link to="/privacy">Privacy policy</Link><Link to="/admin-login">Admin</Link>
         </nav>
       </div>
     </footer>

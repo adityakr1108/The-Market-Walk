@@ -25,6 +25,8 @@
 .customer-access-switch button { padding: 9px 7px; border-radius: 8px; color: hsl(var(--foreground)); font-size: .875rem; }
 .customer-access-switch button[aria-pressed="true"] { background: hsl(var(--primary)); color: hsl(var(--primary-foreground)); font-weight: 650; }
 .customer-access-form { display: grid; gap: 13px; }
+.customer-access-divider { display: flex; align-items: center; gap: 12px; margin: 14px 0 18px; color: hsl(var(--muted-foreground)); font-size: .875rem; }
+.customer-access-divider::before, .customer-access-divider::after { content: ''; flex: 1; height: 1px; background: hsl(var(--border)); }
 .customer-access-intro h2 { font-size: 1.55rem; font-weight: 680; line-height: 1.15; }
 .customer-access-intro p { margin-top: 7px; color: hsl(var(--muted-foreground)); font-size: .9rem; line-height: 1.5; }
 .customer-access-form label { display: grid; gap: 5px; font-size: .9rem; }

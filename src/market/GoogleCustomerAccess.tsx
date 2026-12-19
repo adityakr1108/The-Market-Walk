@@ -47,8 +47,9 @@ function toHex(bytes: Uint8Array) {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export function GoogleCustomerAccess({ linking = false, onAuthenticated }: {
+export function GoogleCustomerAccess({ linking = false, create = false, onAuthenticated }: {
   linking?: boolean;
+  create?: boolean;
   onAuthenticated?: (customer: Customer) => void;
 }) {
   const buttonRef = useRef<HTMLDivElement>(null);
@@ -103,7 +104,7 @@ export function GoogleCustomerAccess({ linking = false, onAuthenticated }: {
             if (!controller.signal.aborted && credential) void submitRef.current?.({ credential, verifier });
           },
         });
-        google.renderButton(target, { theme: 'outline', size: 'large', text: linking ? 'continue_with' : 'signin_with' });
+        google.renderButton(target, { theme: 'outline', size: 'large', text: linking ? 'continue_with' : create ? 'signup_with' : 'signin_with' });
       } catch (reason) {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'Google sign-in is unavailable.');
       }
@@ -114,7 +115,7 @@ export function GoogleCustomerAccess({ linking = false, onAuthenticated }: {
       controller.abort();
       container.replaceChildren();
     };
-  }, [linking]);
+  }, [create, linking]);
 
   if (!clientId) return null;
   return (
@@ -124,6 +125,7 @@ export function GoogleCustomerAccess({ linking = false, onAuthenticated }: {
       {working && <p role="status">Checking your Google sign-in…</p>}
       {linked && <p role="status">Google sign-in linked.</p>}
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      {!linking && <p className="customer-access-divider">or use email</p>}
     </div>
   );
 }

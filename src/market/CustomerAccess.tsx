@@ -68,6 +68,10 @@ export function CustomerAccess({ create = false, onAuthenticated }: { create?: b
       <button type="button" disabled={busy} aria-pressed={!register} onClick={() => switchMode(false)}>Sign in</button>
       <button type="button" disabled={busy} aria-pressed={register} onClick={() => switchMode(true)}>Create account</button>
     </div>}
+    {!recovering && <GoogleCustomerAccess key={String(register)} create={register} onAuthenticated={customer => {
+      client.setQueryData(customerKey, customer);
+      onAuthenticated?.();
+    }} />}
     <form key={recovering ? 'recovery' : String(register)} className="customer-access-form" onSubmit={submit}>
       <div className="customer-access-intro">
         <h2>{recovering ? 'Reset your password' : register ? 'Create your account' : 'Sign in to your account'}</h2>
@@ -91,10 +95,6 @@ export function CustomerAccess({ create = false, onAuthenticated }: { create?: b
       {recovering ? <button className="customer-access-link" type="button" disabled={busy} onClick={() => switchMode(false)}>Back to sign in</button>
         : !register && <button className="customer-access-link" type="button" disabled={busy} onClick={() => { setRecovering(true); setError(''); }}>Forgot password?</button>}
     </form>
-    {!recovering && <GoogleCustomerAccess onAuthenticated={customer => {
-      client.setQueryData(customerKey, customer);
-      onAuthenticated?.();
-    }} />}
   </div>;
 }
 

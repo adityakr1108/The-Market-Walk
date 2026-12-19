@@ -142,7 +142,7 @@ func (a app) signInWithGoogle(w http.ResponseWriter, r *http.Request, account go
 			return err
 		}
 		if existing {
-			return problem(409, "Sign in with your password, then link Google from Your account.")
+			return problem(409, "This email already has a password account. Sign in with your password once, then link Google from Your account.")
 		}
 		if !account.authoritativeEmail {
 			return problem(400, "Use a Gmail or Google Workspace account, or create an account with email first.")

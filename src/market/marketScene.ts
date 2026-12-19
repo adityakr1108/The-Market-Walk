@@ -326,7 +326,7 @@ export function openMarketFloor(canvas: HTMLCanvasElement, store: MarketStore, e
   box(0, .49, 0, 4.8, .98, 1.25, '#988066', false, counter);
   box(0, 1.02, 0, 4.9, .14, 1.43, '#d8c9a9', false, counter);
   box(0, .25, .64, 4.7, .05, .04, '#ffdb9d', true, counter);
-  const till = makeTill(counter);
+  const till = makeTill(counter, () => { dirty = true; });
   obstacle.push({ x: 0, z: -12.25, w: 4.96, d: 1.45 });
   objects.push(counter);
 
@@ -406,7 +406,8 @@ export function openMarketFloor(canvas: HTMLCanvasElement, store: MarketStore, e
     const guideStep = Math.min((time - (renderedAt || time)) / 1000,.05);
     renderedAt = time;
     if (!preferStill.matches) for (const rack of rotating) rack.rotation.y = time * .00023;
-    till.animate(time, preferStill.matches);
+    const counterDistance = Math.hypot(camera.position.x - counter.position.x, camera.position.z - counter.position.z);
+    till.animate(time, guideStep, preferStill.matches, counterDistance);
     scene.updateMatrixWorld(true);
     guide.update(time,guideStep,yaw,preferStill.matches);
     dirty = false;

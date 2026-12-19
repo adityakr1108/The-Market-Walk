@@ -26,6 +26,7 @@ type app struct {
 	adminPassword     string
 	dist              string
 	publicOrigin      *url.URL
+	previewOrigins    []*url.URL
 	secureCookies     bool
 	sendRecoveryEmail recoveryMailer
 	notifyCustomer    func(customerMail)
@@ -316,6 +317,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	previewOrigins, err := parsePreviewOrigins(os.Getenv("MARKET_PREVIEW_ORIGINS"))
+	if err != nil {
+		log.Fatal(err)
+	}
 	dsn := os.Getenv("DATABASE_URL")
 	dist := env("MARKET_DIST", "dist")
 	if os.Getenv("MARKET_API_ONLY") == "1" {
@@ -346,7 +351,7 @@ func main() {
 	defer store.db.Close()
 	recoveryMailer, notifyCustomer := configuredCustomerMailers(publicOrigin)
 	server := &http.Server{Addr: net.JoinHostPort(env("HOST", "127.0.0.1"), env("PORT", "4070")),
-		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: recoveryMailer, notifyCustomer: notifyCustomer, redis: configuredRedis(), verifyGoogle: configuredGoogleVerifier()}.handler(),
+		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, previewOrigins: previewOrigins, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: recoveryMailer, notifyCustomer: notifyCustomer, redis: configuredRedis(), verifyGoogle: configuredGoogleVerifier()}.handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 45 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

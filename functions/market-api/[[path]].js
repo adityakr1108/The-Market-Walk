@@ -7,6 +7,14 @@ function unavailable() {
 
 export async function onRequest({ request, env }) {
   const incoming = new URL(request.url);
+  const source = request.headers.get('Origin');
+  const writes = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
+  if (writes && source && source !== incoming.origin) {
+    return Response.json({ error: 'Requests must come from this storefront.', code: 'storefront_origin' }, {
+      status: 403,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
   const cookie = request.headers.get('cookie') || '';
   if (request.method === 'GET' && incoming.pathname === '/market-api/customer'
     && !/(?:^|;\s*)market_customer=[A-Za-z0-9_-]{43}(?:;|$)/.test(cookie)) {

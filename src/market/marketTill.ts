@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { createCounterCashier } from './counterCashier';
+
+export const counterScanTiming = { soundAt: 520, nextAt: 960 };
 
 export type TillDisplay = {
   phase: 'scan' | 'review' | 'receipt';
@@ -8,10 +11,11 @@ export type TillDisplay = {
   image?: string;
   scanStep?: number;
   read?: boolean;
+  receiptId?: string;
   qr?: { size: number; data: Uint8Array };
 };
 
-export function makeTill(podium: THREE.Group) {
+export function makeTill(podium: THREE.Group, onReady: () => void) {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const sphere = new THREE.SphereGeometry(1, 18, 12);
@@ -37,6 +41,12 @@ export function makeTill(podium: THREE.Group) {
   const cashier = new THREE.Group();
   cashier.position.set(-.56, 0, -.84);
   podium.add(cashier);
+  const rig = createCounterCashier(() => {
+    cashier.removeFromParent();
+    onReady();
+  });
+  rig.root.position.set(-.56, 0, -.94);
+  podium.add(rig.root);
   const uniform = '#176664', skin = '#bd815b', hair = '#29202a', collar = '#e4f2e9';
   model(sphere, uniform, 0, 1.25, 0, .27, .35, .15, cashier);
   model(sphere, uniform, 0, 1.40, 0, .36, .15, .154, cashier);
@@ -92,8 +102,8 @@ export function makeTill(podium: THREE.Group) {
   model(cube, '#17282e', 0,-.43,-.01,.11,.23,.11,monitor);
   model(cube, '#17282e', 0,-.53,.04,.48,.045,.28,monitor);
   model(sphere,'#73dbab', .50,-.34,.056,.013,.013,.009,monitor);
-  model(cube, '#213836', -.68,1.103,.28,.74,.033,.48);
-  const light = model(cube, '#5ae4b1', -.68,1.125,.29,.56,.007,.022);
+  model(cube, '#213836', -.66,1.103,-.20,.7,.033,.42);
+  const light = model(cube, '#5ae4b1', -.66,1.125,-.20,.52,.007,.022);
   light.visible = false;
   const itemMaterial = new THREE.MeshBasicMaterial({ color:'#f1e8ce', side:THREE.DoubleSide });
   materials.add(itemMaterial);
@@ -120,6 +130,8 @@ export function makeTill(podium: THREE.Group) {
   screen.position.z = .054;
   monitor.add(screen);
 
+  const scanTarget = new THREE.Vector3(), grip = new THREE.Vector3();
+  let receiptId: string | undefined;
   let phase: TillDisplay['phase'] | undefined;
   let started: number | undefined;
   let step: number | undefined;
@@ -127,7 +139,8 @@ export function makeTill(podium: THREE.Group) {
     if (phase !== state?.phase || step !== state?.scanStep) started = undefined;
     phase = state?.phase;
     step = state?.scanStep;
-    item.visible = Boolean(state?.image && phase === 'scan');
+    receiptId = state?.receiptId;
+    item.visible = phase === 'scan';
     itemMaterial.map = null;
     if (item.visible && state?.image) {
       const url = state.image;
@@ -183,33 +196,43 @@ export function makeTill(podium: THREE.Group) {
     texture.needsUpdate = true;
   }
 
-  function animate(now: number, reducedMotion: boolean) {
+  function animate(now: number, dt: number, reducedMotion: boolean, distance: number) {
+    rig.animate(dt, reducedMotion, distance, phase, receiptId);
     if (started === undefined) started = now;
     const scanning = phase === 'scan';
-    const lift = scanning && !reducedMotion ? Math.sin(Math.min(1, (now-started)/760)*Math.PI) : 0;
-    const sweep = scanning && !reducedMotion ? Math.min(1,(now-started)/760) : 0;
-    arms.forEach((arm,i) => {
+    const progress = THREE.MathUtils.clamp((now - started) / counterScanTiming.nextAt, 0, 1);
+    const travel = THREE.MathUtils.smoothstep(progress, .08, .91);
+    const lift = .16 * Math.sin(Math.PI * progress);
+    scanTarget.set(-1.06 + travel * .77, 1.18 + lift, -.33 + .13 * Math.sin(Math.PI * progress));
+    const reachWeight = THREE.MathUtils.smoothstep(progress, 0, .12) * (1 - THREE.MathUtils.smoothstep(progress, .87, 1));
+    const holding = scanning && !reducedMotion && rig.reach(scanTarget, grip, reachWeight);
+    if (cashier.parent) arms.forEach((arm,i) => {
       const side = i === 0 ? -1 : 1;
-      elbow.set(side*(.32-.08*lift),1.21,.25+.10*lift);
-      hand.set(side*.23-.13*lift,1.16+.12*lift,.51+.47*lift);
+      elbow.set(side*.32,1.21,.25);
+      hand.set(side*.23,1.16,.51);
       if (i === 0 && scanning && !reducedMotion) {
-        hand.set(-.69+sweep*1.05,1.19+.16*lift,1.23-.27*sweep);
+        hand.copy(scanTarget).sub(cashier.position);
       }
       positionSegment(arm.sleeve,shoulders[i],elbow);
       positionSegment(arm.forearm,elbow,hand);
       arm.hand.position.copy(hand);
     });
-    head.rotation.x = .15*lift;
-    item.position.set(-1.30+sweep*1.05,1.24+.16*lift,.40-.27*sweep);
-    item.rotation.x = -.35+sweep*.22;
-    light.position.z = .29;
+    if (!scanning) return;
+    if (reducedMotion) item.position.set(-.66, 1.27, -.20);
+    else {
+      item.position.copy(scanTarget);
+      if (holding) item.position.lerp(grip, reachWeight);
+      item.position.y += .10;
+    }
+    item.rotation.x = reducedMotion ? -.25 : -.42 + travel * .2;
   }
   update();
-  animate(0,true);
+  animate(0, 0, true, Infinity);
   return {
     update, animate,
     dispose() {
       disposed = true;
+      rig.dispose();
       texture.dispose();
       itemTextures.forEach(photo => photo.dispose());
       geometries.forEach(geometry => geometry.dispose());

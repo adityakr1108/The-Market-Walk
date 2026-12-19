@@ -1,27 +1,6 @@
 import * as THREE from 'three';
 import modelUrl from './assets/mira.glb?url';
-
-function disposeModel(model: THREE.Object3D) {
-  const geometries = new Set<THREE.BufferGeometry>();
-  const materials = new Set<THREE.Material>();
-  const skeletons = new Set<THREE.Skeleton>();
-  model.traverse(node => {
-    if (node instanceof THREE.SkinnedMesh) skeletons.add(node.skeleton);
-    if (!(node instanceof THREE.Mesh)) return;
-    geometries.add(node.geometry);
-    for (const material of Array.isArray(node.material) ? node.material : [node.material]) materials.add(material);
-  });
-  geometries.forEach(geometry => geometry.dispose());
-  const textures = new Set<THREE.Texture>();
-  materials.forEach(material => {
-    for (const value of Object.values(material)) {
-      if (value instanceof THREE.Texture) textures.add(value);
-    }
-    material.dispose();
-  });
-  textures.forEach(texture => texture.dispose());
-  skeletons.forEach(skeleton => skeleton.dispose());
-}
+import { disposeMarketModel, loadMarketModel } from './marketModel';
 
 export function createStoreAssistant(onReady: () => void) {
   const root = new THREE.Group();
@@ -33,19 +12,9 @@ export function createStoreAssistant(onReady: () => void) {
   let run: THREE.AnimationAction | undefined;
 
   async function load() {
-    const [response, { GLTFLoader }] = await Promise.all([
-      fetch(modelUrl, { signal: abort.signal }),
-      import('three/addons/loaders/GLTFLoader.js'),
-    ]);
-    if (!response.ok) throw new Error(`Model request failed (${response.status})`);
-    const loader = new GLTFLoader().register(parser => {
-      // Embedded images use blob URLs. The mall allows those for images, while fetch is restricted to same-origin URLs.
-      parser.textureLoader = new THREE.TextureLoader(loader.manager);
-      return { name: 'market-assistant-embedded-images' };
-    });
-    const { scene, animations } = await loader.parseAsync(await response.arrayBuffer(), '');
+    const { scene, animations } = await loadMarketModel(modelUrl, abort.signal);
     if (abort.signal.aborted) {
-      disposeModel(scene);
+      disposeMarketModel(scene);
       return;
     }
     character = scene;
@@ -94,7 +63,7 @@ export function createStoreAssistant(onReady: () => void) {
       if (character) {
         mixer?.stopAllAction();
         mixer?.uncacheRoot(character);
-        disposeModel(character);
+        disposeMarketModel(character);
       }
     },
   };

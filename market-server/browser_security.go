@@ -20,6 +20,22 @@ func parsePublicOrigin(value string) (*url.URL, error) {
 	return origin, nil
 }
 
+func parsePreviewOrigins(value string) ([]*url.URL, error) {
+	var origins []*url.URL
+	for _, item := range strings.Split(value, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		origin, err := parsePublicOrigin(item)
+		if err != nil || origin.Scheme != "https" || strings.Contains(origin.Hostname(), "*") {
+			return nil, errors.New("MARKET_PREVIEW_ORIGINS must list exact HTTPS storefront origins")
+		}
+		origins = append(origins, origin)
+	}
+	return origins, nil
+}
+
 func originAuthority(origin *url.URL) string {
 	host := strings.ToLower(origin.Hostname())
 	port := origin.Port()
@@ -61,7 +77,18 @@ func (a app) allowedWrite(r *http.Request) bool {
 		}
 		target = &url.URL{Scheme: scheme, Host: r.Host}
 	}
-	return source.Scheme == target.Scheme && originAuthority(source) == originAuthority(target)
+	if source.Scheme == target.Scheme && originAuthority(source) == originAuthority(target) {
+		return true
+	}
+	// Preview browsers send same-origin requests to their own Pages Function.
+	if r.Header.Get("Sec-Fetch-Site") == "same-origin" {
+		for _, preview := range a.previewOrigins {
+			if source.Scheme == preview.Scheme && originAuthority(source) == originAuthority(preview) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (a app) browserSecurity(next http.Handler) http.Handler {
@@ -77,7 +104,11 @@ func (a app) browserSecurity(next http.Handler) http.Handler {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
 		if strings.HasPrefix(r.URL.Path, "/market-api/") && !a.allowedWrite(r) {
-			apiError(w, problem(http.StatusForbidden, "Requests must come from this storefront."))
+			payload := map[string]string{"error": "Requests must come from this storefront.", "code": "storefront_origin"}
+			if a.publicOrigin != nil && a.publicOrigin.Scheme == "https" {
+				payload["storefront"] = a.publicOrigin.Scheme + "://" + a.publicOrigin.Host
+			}
+			jsonResponse(w, http.StatusForbidden, payload)
 			return
 		}
 		next.ServeHTTP(w, r)

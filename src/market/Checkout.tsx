@@ -11,7 +11,7 @@ import { DeliveryDetails, FulfillmentFields, needsFulfillmentUpdate, pickupDraft
 export default function Checkout() {
   const [params] = useSearchParams();
   const fromMall = params.get('from') === 'mall';
-  const { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout, refreshQuote, fulfillment, applyFulfillment } = useCheckout();
+  const { catalog, account, units, lineItems, missing, current, receipt, problem, storefrontIssue, recoveringQuote, busy, checkout, refreshQuote, fulfillment, applyFulfillment } = useCheckout();
   const [draft,setDraft] = useState(pickupDraft);
   const needsUpdate = needsFulfillmentUpdate(draft,fulfillment);
   const customer = account.data;
@@ -66,6 +66,12 @@ export default function Checkout() {
           {customer && <p className="text-sm">{customer.name} · {customer.email}</p>}
           {units.length > 0 && <FulfillmentFields draft={draft} onChange={setDraft} apply={applyFulfillment} busy={busy} changed={needsUpdate} />}
           <PriceBreakdown order={needsUpdate ? undefined : current} />
+          {recoveringQuote && <p role="status">Updating your bill…</p>}
+          {storefrontIssue && <p role="alert">
+            {storefrontIssue.url
+              ? <>Checkout is available on the <a href={storefrontIssue.url + location.pathname}>live storefront</a>.</>
+              : 'Checkout is unavailable on this storefront.'}
+          </p>}
           {problem && <div className="space-y-2"><p className="text-sm text-destructive" role="alert">{problem}</p>
             <Button type="button" variant="outline" disabled={busy} onClick={refreshQuote}>Refresh prices</Button></div>}
           <Button className="w-full" disabled={!customer || !current || needsUpdate || busy || !!missing?.length || lineItems.some(line=>line.quantity>line.product.stock)} onClick={()=>void checkout()}>{busy ? 'Saving…' : fulfillment.pin ? 'Place order · cash on delivery' : 'Place order · pay at counter'}</Button>

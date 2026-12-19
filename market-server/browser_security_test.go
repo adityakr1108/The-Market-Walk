@@ -19,8 +19,17 @@ func TestStorefrontBrowserAndCheckoutGuards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	previews, err := parsePreviewOrigins("https://preview.market.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, value := range []string{"https://*.pages.dev", "http://preview.market.example", "https://preview.market.example/path"} {
+		if _, err := parsePreviewOrigins(value); err == nil {
+			t.Fatalf("accepted invalid preview origin %q", value)
+		}
+	}
 	var emails []customerMail
-	handler := app{store: store, dist: t.TempDir(), operator: "test-staff-key", publicOrigin: origin,
+	handler := app{store: store, dist: t.TempDir(), operator: "test-staff-key", publicOrigin: origin, previewOrigins: previews,
 		notifyCustomer: func(message customerMail) { emails = append(emails, message) }}.handler()
 
 	request := func(method, path, body, origin, fetchSite string, cookie *http.Cookie, expected int) *httptest.ResponseRecorder {
@@ -97,6 +106,13 @@ func TestStorefrontBrowserAndCheckoutGuards(t *testing.T) {
 	request("GET", "/market-api/customer", "", "", "", next, 200)
 
 	const basket = `"key":"95870954-af58-494b-be1b-24586288bc47","items":[{"productId":"in-toor-dal","quantity":1}]`
+	const preview = "https://preview.market.example"
+	request("POST", "/market-api/quote", "{"+basket+"}", preview, "same-origin", nil, 200)
+	blocked := request("POST", "/market-api/quote", "{"+basket+"}", preview, "same-site", nil, 403)
+	if !strings.Contains(blocked.Body.String(), "storefront_origin") {
+		t.Fatal("storefront rejection lacks a machine-readable code")
+	}
+	request("POST", "/market-api/quote", "{"+basket+"}", "https://another.market.example", "same-origin", nil, 403)
 	const order = "{" + basket + `,"expectedTotal":15900,"method":"counter"}`
 	const wrong = "{" + basket + `,"expectedTotal":1,"method":"counter"}`
 	request("POST", "/market-api/orders", order, public, "same-origin", nil, 401)

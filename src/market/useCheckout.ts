@@ -4,6 +4,18 @@ import { clearBasket, customerKey, jsonBody, useBasket, useCatalog, useCustomer 
 import { marketRequest, MarketRequestError } from './marketTypes';
 import type { Fulfillment, MarketQuote, Receipt } from './marketTypes';
 
+const quoteRetryDelays = [650, 1500, 3000];
+
+function storefrontFor(error: MarketRequestError) {
+  if (!error.storefront) return undefined;
+  try {
+    const url = new URL(error.storefront);
+    return url.protocol === 'https:' && url.origin !== window.location.origin ? url.origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function useCheckout() {
   const client = useQueryClient();
   const catalog = useCatalog();
@@ -12,6 +24,8 @@ export function useCheckout() {
   const [quote, setQuote] = useState<{ value: MarketQuote; customerId?: string; revision: number }>();
   const [receipt, setReceipt] = useState<Receipt>();
   const [problem, setProblem] = useState('');
+  const [storefrontIssue, setStorefrontIssue] = useState<{ url?: string }>();
+  const [recoveringQuote, setRecoveringQuote] = useState(false);
   const [busy, setBusy] = useState(false);
   const [revision, setRevision] = useState(0);
   const [fulfillment, setFulfillment] = useState<Fulfillment>({ pin: '', address: '', coupon: '' });
@@ -28,14 +42,45 @@ export function useCheckout() {
   const current = quote?.value.key === key && quote.customerId === customerId && quote.revision === revision ? quote.value : undefined;
   useEffect(() => {
     setQuote(undefined);
+    setProblem('');
+    setStorefrontIssue(undefined);
+    setRecoveringQuote(false);
     if (!Object.keys(basket.units).length) return;
     const abort = new AbortController();
-    setProblem('');
+    let timer: number | undefined;
     const items = Object.entries(basket.units).map(([productId, quantity]) => ({ productId, quantity }));
-    marketRequest<MarketQuote>('quote', { ...jsonBody({ key, items, fulfillment: { pin: fulfillment.pin, coupon: fulfillment.coupon } }), signal: abort.signal })
-      .then(result => { if (!abort.signal.aborted) setQuote({ value: result, customerId, revision }); })
-      .catch(error => { if (!abort.signal.aborted) setProblem(error.message); });
-    return () => abort.abort();
+    const body = jsonBody({ key, items, fulfillment: { pin: fulfillment.pin, coupon: fulfillment.coupon } });
+
+    async function requestQuote(attempt: number) {
+      try {
+        const value = await marketRequest<MarketQuote>('quote', { ...body, signal: abort.signal });
+        if (abort.signal.aborted) return;
+        setRecoveringQuote(false);
+        setQuote({ value, customerId, revision });
+      } catch (error) {
+        if (abort.signal.aborted) return;
+        const transient = error instanceof TypeError ||
+          error instanceof MarketRequestError && [502, 503, 504].includes(error.status);
+        if (transient && attempt < quoteRetryDelays.length) {
+          setRecoveringQuote(true);
+          timer = window.setTimeout(() => void requestQuote(attempt + 1), quoteRetryDelays[attempt]);
+          return;
+        }
+        setRecoveringQuote(false);
+        if (error instanceof MarketRequestError && (error.code === 'storefront_origin' ||
+          error.status === 403 && error.message === 'Requests must come from this storefront.')) {
+          setStorefrontIssue({ url: storefrontFor(error) });
+        } else {
+          setProblem(transient ? 'The store is taking too long to respond. Try again shortly.' : error.message);
+        }
+      }
+    }
+
+    void requestQuote(0);
+    return () => {
+      abort.abort();
+      window.clearTimeout(timer);
+    };
   }, [basket, customerId, key, revision, customer?.premium, fulfillment]);
 
   async function checkout() {
@@ -57,7 +102,11 @@ export function useCheckout() {
       void client.invalidateQueries({ queryKey: ['customer-orders'] });
     } catch (reason) {
       if (reason instanceof MarketRequestError && [401, 403, 404, 409].includes(reason.status)) setQuote(undefined);
-      setProblem(reason instanceof Error ? reason.message : 'Checkout failed.');
+      if (reason instanceof MarketRequestError && reason.code === 'storefront_origin') {
+        setStorefrontIssue({ url: storefrontFor(reason) });
+      } else {
+        setProblem(reason instanceof Error ? reason.message : 'Checkout failed.');
+      }
       if (reason instanceof MarketRequestError && reason.status === 401
         && client.getQueryData(customerKey) === customer) {
         client.setQueryData(customerKey, null);
@@ -69,7 +118,7 @@ export function useCheckout() {
     }
   }
 
-  return { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout, fulfillment,
+  return { catalog, account, units, lineItems, missing, current, receipt, problem, storefrontIssue, recoveringQuote, busy, checkout, fulfillment,
     applyFulfillment: (details: Fulfillment) => { setFulfillment(details); setRevision(value => value + 1); },
     refreshQuote: () => setRevision(value => value + 1) };
 }

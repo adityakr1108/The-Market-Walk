@@ -44,7 +44,7 @@ Password recovery sends a single-use link that expires after 30 minutes. For Gma
 1. In Cloudflare **Workers & Pages**, create a Pages project and connect the same GitHub repository. Select the branch with these changes.
 2. Set the framework to **React (Vite)**, build command to `npm run build`, and output directory to `dist`. Keep the repository root as the build root. [Pages build settings](https://developers.cloudflare.com/pages/configuration/build-configuration/)
 3. In **Settings → Variables and Secrets**, add the production variable `MARKET_API_ORIGIN` with the exact Render HTTPS origin, such as `https://your-api.onrender.com`, with no trailing slash. Deploy after saving it. [Pages Function bindings](https://developers.cloudflare.com/pages/functions/bindings/)
-4. If you change the public frontend domain, update `MARKET_PUBLIC_ORIGIN` on Render to match. Preview origins require their own API configuration.
+4. If you change the public frontend domain, update `MARKET_PUBLIC_ORIGIN` on Render to match. To enable checkout on a preview you control, add its exact HTTPS origin to the comma-separated `MARKET_PREVIEW_ORIGINS` variable on Render. Set the preview project's `MARKET_API_ORIGIN` to that Render backend. Password reset links continue to use the canonical storefront.
 
 ## 4. Verify checkout
 

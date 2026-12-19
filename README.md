@@ -69,7 +69,7 @@ Customer sessions issued by this release last 24 hours. Render uses the existing
 | Build output directory | `dist` |
 | `MARKET_API_ORIGIN` | `https://the-market-walk.onrender.com`, without a path or trailing slash |
 
-Set `MARKET_API_ORIGIN` in the production Pages project's **Settings → Variables and Secrets**. It is the **Render API origin**. `MARKET_PUBLIC_ORIGIN` is the **customer-facing storefront origin** and belongs in Render. Browser writes and password reset links use that one canonical storefront address. Use the custom domain for sign-in and checkout. [Cloudflare Pages build settings](https://developers.cloudflare.com/pages/configuration/build-configuration/)
+Set `MARKET_API_ORIGIN` in the production Pages project's **Settings → Variables and Secrets**. It is the **Render API origin**. `MARKET_PUBLIC_ORIGIN` is the **customer-facing storefront origin** and belongs in Render. The custom domain is the default for sign-in, checkout, and password reset links. For a preview you control, configure its exact HTTPS origin in Render’s optional `MARKET_PREVIEW_ORIGINS` list. [Cloudflare Pages build settings](https://developers.cloudflare.com/pages/configuration/build-configuration/)
 
 ### Custom domain
 

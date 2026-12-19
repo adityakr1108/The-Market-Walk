@@ -77,7 +77,11 @@ Set `MARKET_API_ORIGIN` in the production Pages project's **Settings → Variabl
 
 In the Cloudflare Pages project's **Settings → Variables and Secrets**, set `UPSTASH_REDIS_REST_URL` to the Upstash HTTPS REST endpoint and add `UPSTASH_REDIS_REST_TOKEN` as an encrypted secret with read and write access. Use production bindings and deploy the Pages project. The function uses the existing `MARKET_API_ORIGIN` binding to rebuild the snapshot. [Upstash REST credentials](https://upstash.com/docs/redis/features/restapi)
 
-Open `/market-api/catalog` once while Render is available to fill the cache. It stores the full public catalog and floor plan under `market-walk:public:v1:catalog`. The next request should return `X-Catalog-Cache: redis`. After five minutes, requests receive the last stored snapshot while Cloudflare refreshes it in the background. Keep Redis persistence enabled and retain the snapshot key for availability during Render outages. The live store API is the fallback when Redis is missing or unavailable.
+On the Market Walk Render service, add the same `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` from the Market Walk database. Render advances the catalog revision after a committed product create, edit, archive, restore, or new order that changes stock. Without these settings, the timed refresh still runs.
+
+Open `/market-api/catalog` once while Render is available to fill `market-walk:public:v1:catalog`. Cloudflare caches a current snapshot at the edge for up to 60 seconds. After the edge entry expires, a revision change triggers a background refresh on the next visit. The 30-minute timed refresh also picks up database changes made outside the API. The last successful Redis snapshot remains available during Render outages. The live store API is the fallback when Redis is missing or unavailable.
+
+Use `X-Catalog-Cache` to verify the request path. `origin` indicates an initial fill, `redis` a Redis read, `edge` a Cloudflare cache hit, and `stale` a last-known snapshot while a refresh is pending.
 
 Both storefronts use the snapshot for browsing. Product images are referenced by URL. Keep product photos on static hosting if they need to load during a Render outage. Staff, checkout, and orders use the live API, which validates current stock and prices.
 

@@ -3,6 +3,8 @@ import { serveSnapshot } from "../_shared/publicSnapshot.js";
 export function onRequestGet(context) {
   return serveSnapshot(context, {
     key: "market-walk:public:v1:catalog",
+    edgeSeconds: 60,
+    refreshAfterMs: 30 * 60 * 1000,
     valid: (data) => typeof data?.currency === "string" && data.billingPoint != null
       && Array.isArray(data.rooms) && Array.isArray(data.products),
     async load(signal) {

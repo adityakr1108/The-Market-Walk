@@ -19,7 +19,7 @@ async function redis(endpoint, token, command) {
       "Content-Type": "application/json",
     },
     body: JSON.stringify(command),
-    redirect: "error",
+    redirect: "manual",
     signal: AbortSignal.timeout(redisTimeoutMs),
   });
   if (!response.ok) throw new RedisFailure(`Upstash HTTP ${response.status}`);

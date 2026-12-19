@@ -13,7 +13,7 @@ export function onRequestGet(context) {
 
       const response = await fetch(new URL("/market-api/store", backend), {
         headers: { Accept: "application/json" },
-        redirect: "error",
+        redirect: "manual",
         signal,
       });
       if (!response.ok) throw new Error("Market catalog origin failed");

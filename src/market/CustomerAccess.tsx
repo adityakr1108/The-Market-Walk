@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { customerKey, jsonBody, rupees, useCustomer } from './commerce';
-import { MarketRequestError, marketRequest } from './marketTypes';
+import { MarketRequestError, marketRequest, warmAccountApi } from './marketTypes';
 import type { Customer } from './commerce';
 import type { Receipt } from './marketTypes';
 import { DeliveryDetails } from './FulfillmentFields';
@@ -21,6 +21,10 @@ export function CustomerAccess({ create = false, onAuthenticated }: { create?: b
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const prefix = useId();
+
+  useEffect(() => {
+    warmAccountApi();
+  }, []);
 
   function switchMode(value: boolean) {
     setRegister(value);

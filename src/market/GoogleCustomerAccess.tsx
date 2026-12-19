@@ -10,7 +10,10 @@ type GoogleAPI = {
 };
 type GoogleWindow = Window & { google?: { accounts?: { id?: GoogleAPI } } };
 
-const productionClientId = window.location.hostname === 'marketwalk.adityakr1108.tech'
+const storefrontOrigin = 'https://marketwalk.adityakr1108.tech';
+const previewHost = window.location.hostname.endsWith('.the-market-walk.pages.dev') ||
+  window.location.hostname === 'the-market-walk.pages.dev';
+const productionClientId = window.location.origin === storefrontOrigin
   ? '865849062860-h0jlpuadja0g6e0ov041sovj1gut06qg.apps.googleusercontent.com'
   : '';
 const clientId = import.meta.env.VITE_MARKET_GOOGLE_CLIENT_ID?.trim() || productionClientId;
@@ -121,7 +124,14 @@ export function GoogleCustomerAccess({ linking = false, create = false, onAuthen
     };
   }, [create, linking]);
 
-  if (!clientId) return linking ? <p className="text-sm text-muted-foreground">Google linking is unavailable on this site.</p> : null;
+  if (!clientId) {
+    if (linking) return <p className="text-sm text-muted-foreground">Google linking is unavailable on this site.</p>;
+    if (!previewHost) return null;
+    const livePath = window.location.pathname === '/mall' ? '/mall' : create ? '/register' : '/sign-in';
+    return <p className="text-sm">Google sign-in is unavailable on this preview.{' '}
+      <a className="underline" href={storefrontOrigin + livePath}>Use the live storefront</a>.
+    </p>;
+  }
   return (
     <div className="space-y-3">
       <div ref={buttonRef} hidden={linked} />

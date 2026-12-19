@@ -13,7 +13,11 @@ import { DeliveryDetails } from './FulfillmentFields';
 import { GoogleCustomerAccess } from './GoogleCustomerAccess';
 import './customer-access.css';
 
-export function CustomerAccess({ create = false, onAuthenticated }: { create?: boolean; onAuthenticated?: () => void }) {
+export function CustomerAccess({ create = false, showGoogle = true, onAuthenticated }: {
+  create?: boolean;
+  showGoogle?: boolean;
+  onAuthenticated?: () => void;
+}) {
   const client = useQueryClient();
   const [register, setRegister] = useState(create);
   const [recovering, setRecovering] = useState(false);
@@ -74,7 +78,7 @@ export function CustomerAccess({ create = false, onAuthenticated }: { create?: b
       <p>{recovering ? 'Enter the email you used to create your account.' : register
         ? 'Create an account to check out and keep your receipts.' : 'Access your orders and Premium Market membership.'}</p>
     </div>
-    {!recovering && <GoogleCustomerAccess key={register ? "google-register" : "google-sign-in"} create={register} onAuthenticated={customer => {
+    {!recovering && showGoogle && <GoogleCustomerAccess key={register ? "google-register" : "google-sign-in"} create={register} onAuthenticated={customer => {
       void client.cancelQueries({ queryKey: customerKey }).then(() => {
         client.setQueryData(customerKey, customer);
         onAuthenticated?.();

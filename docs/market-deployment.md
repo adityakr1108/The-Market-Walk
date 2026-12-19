@@ -46,6 +46,12 @@ Password recovery sends a single-use link that expires after 30 minutes. For Gma
 3. In **Settings → Variables and Secrets**, add the production variable `MARKET_API_ORIGIN` with the exact Render HTTPS origin, such as `https://your-api.onrender.com`, with no trailing slash. Deploy after saving it. [Pages Function bindings](https://developers.cloudflare.com/pages/functions/bindings/)
 4. If you change the public frontend domain, update `MARKET_PUBLIC_ORIGIN` on Render to match. To enable checkout on a preview you control, add its exact HTTPS origin to the comma-separated `MARKET_PREVIEW_ORIGINS` variable on Render. Set the preview project's `MARKET_API_ORIGIN` to that Render backend. Password reset links continue to use the canonical storefront.
 
+### Google sign-in on a Pages preview
+
+Use a stable branch preview hostname for phone testing. In Google Auth Platform, open the Market Walk OAuth web client and add the exact HTTPS preview origin under **Authorized JavaScript origins**. For example, `https://your-branch.the-market-walk.pages.dev`. Enter the origin without `/mall` or a trailing slash. The popup flow needs no redirect URI. [Google Identity Services client setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+
+Set `VITE_MARKET_GOOGLE_CLIENT_ID` in the Cloudflare Pages **Preview** environment and `MARKET_GOOGLE_CLIENT_ID` on its Render API to the same public web client ID. Add the preview origin to `MARKET_PREVIEW_ORIGINS` on Render and point the Pages preview's `MARKET_API_ORIGIN` to that service. Redeploy after saving the values. Verify from the 3D mall's **Sign in** dialog and from the counter.
+
 ## 4. Verify checkout
 
 Open `/market-api/health` on the Pages URL and check for `{"status":"ok"}`. Open the mall at `/` and the classic shop at `/store`. Add an item, sign in, and place a test order. Reload the page, sign in again, and verify the order appears under the customer account. Opening or refreshing the storefront makes no customer-account lookup. Staff can confirm payment from the operator panel. To test cash on delivery, configure a delivery zone before placing the order.

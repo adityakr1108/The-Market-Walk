@@ -29,8 +29,9 @@ export async function signOutCustomer(client: QueryClient) {
   client.setQueryData(customerKey, null);
   client.removeQueries({ queryKey: ['customer-orders'] });
 }
+export const catalogKey = ['market-store'];
 export const useCatalog = () => useQuery({
-  queryKey: ['market-store'],
+  queryKey: catalogKey,
   queryFn: async ({ signal }) => {
     if (import.meta.env.PROD) {
       try {
@@ -43,6 +44,7 @@ export const useCatalog = () => useQuery({
     return marketRequest<MarketStore>('store', { signal });
   },
   staleTime: 30_000,
+  refetchInterval: 60_000,
 });
 export const mallProductHref = (id: string) => '/mall?' + new URLSearchParams({ product: id });
 export const jsonBody = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

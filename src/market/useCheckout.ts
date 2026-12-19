@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { clearBasket, customerKey, jsonBody, useBasket, useCatalog, useCustomer } from './commerce';
+import { catalogKey, clearBasket, customerKey, jsonBody, useBasket, useCatalog, useCustomer } from './commerce';
 import { marketRequest, MarketRequestError } from './marketTypes';
-import type { Fulfillment, MarketQuote, Receipt } from './marketTypes';
+import type { Fulfillment, MarketQuote, MarketStore, Receipt } from './marketTypes';
 
 const quoteRetryDelays = [650, 1500, 3000];
 
@@ -100,7 +100,12 @@ export function useCheckout() {
       }));
       setReceipt(result);
       clearBasket(key);
-      void client.invalidateQueries({ queryKey: ['market-store'] });
+      // The receipt is committed. Read live stock once before resuming cached browsing.
+      void client.cancelQueries({ queryKey: catalogKey }).then(() => client.fetchQuery({
+        queryKey: catalogKey,
+        queryFn: ({ signal }) => marketRequest<MarketStore>('store', { signal, cache: 'no-store' }),
+        staleTime: 0,
+      })).catch(() => client.invalidateQueries({ queryKey: catalogKey }));
       void client.invalidateQueries({ queryKey: ['customer-orders'] });
     } catch (reason) {
       if (reason instanceof MarketRequestError && [401, 403, 404, 409].includes(reason.status)) setQuote(undefined);
@@ -113,7 +118,7 @@ export function useCheckout() {
         && client.getQueryData(customerKey) === customer) {
         client.setQueryData(customerKey, null);
       }
-      void client.invalidateQueries({ queryKey: ['market-store'] });
+      void client.invalidateQueries({ queryKey: catalogKey });
     } finally {
       placing.current = false;
       setBusy(false);

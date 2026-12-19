@@ -101,6 +101,7 @@ export default function MarketOperator() {
     if (!editing) return;
     const values = new FormData(event.currentTarget);
     const id = editing.id;
+    const stock = Number(values.get('stock'));
     const body = {
       name: values.get('name'),
       description: values.get('description'),
@@ -108,7 +109,8 @@ export default function MarketOperator() {
       image: values.get('image'),
       roomId: values.get('roomId'),
       price: Math.round(Number(values.get('price')) * 100),
-      stock: Number(values.get('stock')),
+      stock: !id || stock !== editing.stock ? stock : undefined,
+      expectedStock: id && stock !== editing.stock ? editing.stock : undefined,
     };
     void run(async () => {
       const photo = values.get('photo');

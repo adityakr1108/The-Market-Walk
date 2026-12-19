@@ -63,7 +63,7 @@ export function DeliveryDetails({ order }: { order: Receipt }) {
   if (!order.deliveryStatus) return null;
   return <div className="market-delivery-details">
     <strong>{deliveryLabels[order.deliveryStatus]}</strong>
-    {order.pricing?.recipient && <p>{order.pricing.recipient} · {order.pricing.mobile}</p>}
+    {order.pricing?.recipient && <p>{order.pricing.recipient}{order.pricing.mobile && <> · {order.pricing.mobile}</>}</p>}
     <p>{order.pricing?.address} · PIN {order.pricing?.pin}</p>
   </div>;
 }

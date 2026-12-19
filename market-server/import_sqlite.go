@@ -66,6 +66,7 @@ func importSQLite(path string, destination *sql.DB) error {
 		{"rooms", "id,label,subtitle,color,x,z,visual,position"},
 		{"products", "id,name,description,category,brand,image,price,stock,room_id,archived,catalog_edited"},
 		{"customers", "id,name,email,mobile,salt,password_hash,premium"},
+		{"customer_google_identities", "subject,customer_id"},
 		{"orders", "id,checkout_key,basket,total,created_at,currency,receipt_no,method,tendered,cash_change,customer_id,paid_at,order_seq,order_pricing,delivery_status"},
 		{"order_items", "order_id,product_id,name,quantity,unit_price"},
 		{"memberships", "customer_id,reference,amount,paid_at"},
@@ -84,7 +85,7 @@ func importSQLite(path string, destination *sql.DB) error {
 	}
 	for _, table := range tables {
 		fields := table.fields
-		if table.name == "delivery_zones" || table.name == "market_coupons" {
+		if table.name == "delivery_zones" || table.name == "market_coupons" || table.name == "customer_google_identities" {
 			var present bool
 			if err := snapshot.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=$1)", table.name).Scan(&present); err != nil {
 				return err

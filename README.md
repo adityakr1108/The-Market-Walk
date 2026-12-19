@@ -73,6 +73,12 @@ Set `MARKET_API_ORIGIN` in the production Pages project's **Settings → Variabl
 
 `adityakr1108.tech` uses the Cloudflare nameservers `aron.ns.cloudflare.com` and `javon.ns.cloudflare.com`. Once the zone is **Active**, use **Workers & Pages → The Market Walk → Custom domains** to attach `marketwalk.adityakr1108.tech`. Cloudflare Pages creates the corresponding DNS record for a domain in the same account. If you change the hostname, update `MARKET_PUBLIC_ORIGIN` on Render and redeploy. [Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)
 
+### Google sign-in
+
+Use an External web client in Google Auth Platform. Add `https://marketwalk.adityakr1108.tech` to Authorized JavaScript origins and leave the redirect URI blank for the popup. Set the same public Client ID as `MARKET_GOOGLE_CLIENT_ID` in Render and `VITE_MARKET_GOOGLE_CLIENT_ID` in Cloudflare Pages, then deploy both. [Google Identity Services setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+
+New shoppers can sign in with Google immediately. The email signup form requires an Indian mobile number. Existing shoppers sign in with their password and link a Google account with the same email from **Your account**. Google signup supports Gmail and Google Workspace accounts. Users with other Google account email addresses can register with email, then link Google from **Your account**.
+
 ### Redis catalog snapshot
 
 In the Cloudflare Pages project's **Settings → Variables and Secrets**, set `UPSTASH_REDIS_REST_URL` to the Upstash HTTPS REST endpoint and add `UPSTASH_REDIS_REST_TOKEN` as an encrypted secret with read and write access. Use production bindings and deploy the Pages project. The function uses the existing `MARKET_API_ORIGIN` binding to rebuild the snapshot. [Upstash REST credentials](https://upstash.com/docs/redis/features/restapi)

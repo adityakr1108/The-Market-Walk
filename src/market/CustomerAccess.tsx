@@ -10,6 +10,7 @@ import { MarketRequestError, marketRequest, warmAccountApi } from './marketTypes
 import type { Customer } from './commerce';
 import type { Receipt } from './marketTypes';
 import { DeliveryDetails } from './FulfillmentFields';
+import { GoogleCustomerAccess } from './GoogleCustomerAccess';
 import './customer-access.css';
 
 export function CustomerAccess({ create = false, onAuthenticated }: { create?: boolean; onAuthenticated?: () => void }) {
@@ -90,6 +91,10 @@ export function CustomerAccess({ create = false, onAuthenticated }: { create?: b
       {recovering ? <button className="customer-access-link" type="button" disabled={busy} onClick={() => switchMode(false)}>Back to sign in</button>
         : !register && <button className="customer-access-link" type="button" disabled={busy} onClick={() => { setRecovering(true); setError(''); }}>Forgot password?</button>}
     </form>
+    {!recovering && <GoogleCustomerAccess onAuthenticated={customer => {
+      client.setQueryData(customerKey, customer);
+      onAuthenticated?.();
+    }} />}
   </div>;
 }
 
@@ -244,6 +249,7 @@ export function Account({ registration = false }: { registration?: boolean }) {
           <Link className="block underline" to="/shop?premium=true">View Premium products</Link>
         </CardContent>
       </Card>
+      <GoogleCustomerAccess linking />
       <Card className="galaxy-card max-w-xl"><CardHeader><CardTitle>Your orders</CardTitle></CardHeader><CardContent className="space-y-3">
         {orders.isPending && <p>Loading orders…</p>}
         {orders.error && <p role="alert">{orders.error.message}</p>}

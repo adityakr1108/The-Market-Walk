@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
+import { DeliveryCheck } from '@/market/DeliveryCheck';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ChevronRight, ListFilter, Search } from 'lucide-react';
+import { ChevronRight, ListFilter, Search, X } from 'lucide-react';
 import { ProductCard } from '@/components/ProductCard';
+import { ProductQuickView } from '@/components/ProductQuickView';
 import { classicProduct, useCatalog } from '@/market/commerce';
 
 const sortOptions = [
@@ -19,6 +21,8 @@ export default function Shop() {
   const query = params.get('search') ?? '';
   const [search, setSearch] = useState(query);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [previewId, setPreviewId] = useState<string>();
+  const previewTrigger = useRef<HTMLButtonElement>(null);
   const category = params.get('category') ?? '';
   const brand = params.get('brand') ?? '';
   const minimum = params.get('min') ?? '';
@@ -74,6 +78,14 @@ export default function Shop() {
       default: return a.name.localeCompare(b.name);
     }
   });
+  const previewProduct = products.find(product => product.id === previewId);
+  const activeFilters = [
+    ['search', query && 'Search: ' + query], ['category', category], ['brand', brand],
+    ['min', minimum && 'From ₹' + minimum], ['max', maximum && 'Up to ₹' + maximum],
+    ['stock', stockOnly && 'In stock'], ['premium', premiumOnly && 'Premium'],
+    ['trending', featuredOnly && 'Featured'], ['rating', rating > 0 && rating + '+ stars'],
+  ] as const;
+  const activeCount = activeFilters.filter(([, label]) => label).length;
   const title = category || (premiumOnly ? 'Premium products' : featuredOnly ? 'Featured products' : 'Shop the catalog');
 
   return <div className="store-page classic-catalog">
@@ -86,9 +98,10 @@ export default function Shop() {
       <button type="button" aria-pressed={!category} onClick={() => updateFilter('category','')}>All products</button>
       {departments.map(room => <button type="button" key={room.id} aria-pressed={category === room.label} onClick={() => updateFilter('category',room.label)}>{room.label}</button>)}
     </nav>
+    <DeliveryCheck />
     <div className="classic-catalog-layout">
       <aside className="classic-filters">
-        <button className="classic-filters-toggle" type="button" aria-expanded={filtersOpen} aria-controls="catalog-filters" onClick={() => setFiltersOpen(open => !open)}><ListFilter size={17} aria-hidden="true" /> Filters</button>
+        <button className="classic-filters-toggle" type="button" aria-expanded={filtersOpen} aria-controls="catalog-filters" onClick={() => setFiltersOpen(open => !open)}><ListFilter size={17} aria-hidden="true" /> Filters{activeCount ? ' (' + activeCount + ')' : ''}</button>
         <div id="catalog-filters" className={'classic-filter-box' + (filtersOpen ? ' is-open' : '')}>
           <div className="classic-filter-heading"><h2>Filters</h2><button type="button" onClick={resetFilters}>Clear all</button></div>
           <form onSubmit={searchCatalog} className="classic-catalog-search">
@@ -128,12 +141,22 @@ export default function Shop() {
             {sort === 'newest' && <option value="newest">Newest</option>}
           </select></label>
         </div>
+        {activeCount > 0 && <ul className="classic-active-filters" aria-label="Active filters">
+          {activeFilters.map(([key, label]) => label && <li key={key}>
+            <button type="button" aria-label={'Remove filter: ' + label} onClick={() => updateFilter(key, '')}>{label}<X size={14} aria-hidden="true" /></button>
+          </li>)}
+          <li><button type="button" onClick={resetFilters}>Clear all filters</button></li>
+        </ul>}
         {catalog.error && <p className="classic-results-empty" role="alert">{catalog.error.message} <button type="button" onClick={() => void catalog.refetch()}>Try again</button></p>}
         {!catalog.isPending && !catalog.error && !results.length && <div className="classic-results-empty"><h2>No products found</h2><p>Try another search or clear your filters.</p><button type="button" onClick={resetFilters}>Clear filters</button></div>}
         <div className="classic-product-grid">
-          {results.map((product,index) => <ProductCard key={product.id} product={product} eagerImage={index < 3} />)}
+          {results.map((product,index) => <ProductCard key={product.id} product={product} eagerImage={index < 3} onQuickView={button => {
+            previewTrigger.current = button;
+            setPreviewId(product.id);
+          }} />)}
         </div>
       </section>
     </div>
+    <ProductQuickView product={previewProduct} onClose={() => setPreviewId(undefined)} trigger={previewTrigger} />
   </div>;
 }

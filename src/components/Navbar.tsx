@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowUpRight, Menu, Orbit, Search, ShoppingBag, User, X } from 'lucide-react';
+import { ArrowUpRight, Menu, Search, ShoppingBag, User, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { ThemeToggle } from './ThemeToggle';
@@ -38,7 +38,7 @@ export function Navbar() {
     <header className="store-header">
       <nav aria-label="Main navigation" className="store-nav">
         <Link className="store-brand" to="/store">
-          <span className="store-brand-icon"><Orbit size={20} aria-hidden="true" /></span>
+          <span className="store-brand-icon"><ShoppingBag size={20} aria-hidden="true" /></span>
           <span>The Market Walk</span>
         </Link>
         <ShoppingMode active="store" />
@@ -102,7 +102,7 @@ export function StoreFooter() {
   return (
     <footer className="store-footer">
       <div className="store-container flex flex-wrap items-center justify-between gap-5 py-8">
-        <Link to="/store" className="store-brand"><span className="store-brand-icon"><Orbit size={18} aria-hidden="true" /></span>The Market Walk</Link>
+        <Link to="/store" className="store-brand"><span className="store-brand-icon"><ShoppingBag size={18} aria-hidden="true" /></span>The Market Walk</Link>
         <nav aria-label="Footer navigation" className="flex flex-wrap gap-5 text-sm text-muted-foreground">
           <Link to="/shop">Shop</Link><Link to="/about">About</Link><Link to="/contact">Contact</Link><Link to="/admin-login">Admin</Link>
         </nav>

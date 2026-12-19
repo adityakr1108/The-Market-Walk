@@ -14,7 +14,7 @@ export default function About() {
         <p>Browse Indian clothing, kitchenware, pantry staples and electronics in the online catalog, or walk through the 3D mall and pick items from the displays. Your basket follows you between both views.</p>
         <div className="classic-info-links">
           <Link to="/shop"><ShoppingBag size={17} aria-hidden="true" /> Shop online <ArrowRight size={16} aria-hidden="true" /></Link>
-          <Link to="/"><Compass size={17} aria-hidden="true" /> Explore the 3D mall <ArrowRight size={16} aria-hidden="true" /></Link>
+          <Link to="/mall"><Compass size={17} aria-hidden="true" /> Explore the 3D mall <ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
       </div>
     </section>

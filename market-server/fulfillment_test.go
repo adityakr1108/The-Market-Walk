@@ -60,6 +60,20 @@ func exerciseDelivery(t *testing.T, store *StoreDB) {
 		t.Fatal("operator rules were not returned")
 	}
 
+	pin := func(value string) map[string]string { return map[string]string{"pin": value} }
+	request("POST", "delivery/check", pin("1100"), nil, false, 400)
+	request("POST", "delivery/check", pin("999999"), nil, false, 400)
+	var availability struct {
+		DeliveryFee  int
+		DeliveryDays int
+	}
+	if err := json.Unmarshal(request("POST", "delivery/check", pin("110001"), nil, false, 200), &availability); err != nil {
+		t.Fatal(err)
+	}
+	if availability.DeliveryFee != 4500 || availability.DeliveryDays != 2 {
+		t.Fatalf("incorrect delivery availability: %+v", availability)
+	}
+
 	products, err := store.products(t.Context())
 	if err != nil {
 		t.Fatal(err)

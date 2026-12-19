@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Armchair, CookingPot, Headphones, Laptop, Shirt, Watch, Wheat } from 'lucide-react';
+import { ArrowRight, Compass, Armchair, CookingPot, Headphones, Laptop, Shirt, Store, Watch, Wheat } from 'lucide-react';
+import { DeliveryCheck } from '@/market/DeliveryCheck';
 import { ProductCard } from '@/components/ProductCard';
+import { CatalogImage } from '@/components/CatalogImage';
 import { classicProduct, useCatalog } from '@/market/commerce';
 
 const departments = [
@@ -27,32 +29,51 @@ export default function Home() {
   const featured = featuredIds.flatMap(id => products.find(product => product.id === id) || []);
   const fallback = products.filter(product => product.roomId !== 'premium' && !featured.some(item => item.id === product.id));
   const selection = [...featured, ...fallback].slice(0, 4);
-  const availableDepartments = departments.filter(({ name }) => products.some(product => product.category === name));
+  const availableDepartments = (catalog.data?.rooms ?? []).flatMap(room => {
+    const items = products.filter(product => product.roomId === room.id);
+    if (!items.length) return [];
+    return [{ name: room.label, icon: departments.find(item => item.name === room.label)?.icon ?? Store,
+      count: items.length, photo: items.find(product => product.image)?.image }];
+  });
 
   return <>
     <section className="market-home-hero" aria-labelledby="market-home-heading">
-      <img className="market-home-photo" src="/market-walk-hero.webp" alt="" fetchPriority="high" />
-      <div className="store-container market-home-hero-inner">
+      <div className="market-home-hero-inner">
         <h1 id="market-home-heading">The Market Walk</h1>
-        <p>Indian clothing, kitchen essentials, pantry staples and electronics. Order online and collect at the market.</p>
+        <p>Shop Indian clothing, pantry staples, home essentials, and electronics. Choose pickup or delivery at checkout.</p>
         <div className="market-hero-actions">
           <Link to="/shop" className="market-hero-primary">Shop all products <ArrowRight size={17} aria-hidden="true" /></Link>
-          <Link to="/" className="market-hero-secondary">Explore the 3D mall <ArrowRight size={17} aria-hidden="true" /></Link>
+          <Link to="/mall" className="market-hero-secondary"><Compass size={17} aria-hidden="true" /> Explore the 3D mall</Link>
         </div>
       </div>
+      <img className="market-home-photo" src="/market-walk-hero.webp" alt="" fetchPriority="high" />
     </section>
     <div className="store-page retail-home">
+    <DeliveryCheck />
     {catalog.error && <p role="alert">{catalog.error.message}</p>}
     {catalog.isPending && <p role="status">Loading the catalog…</p>}
-    <div className="retail-layout">
-      <nav aria-label="Shop by department" className="retail-departments">
-        <h2>Departments</h2>
-        {availableDepartments.map(({ name, icon: Icon }) => (
-          <Link to={departmentLink(name)} key={name}><Icon size={17} aria-hidden="true" /><span>{name}</span><ArrowRight size={14} aria-hidden="true" /></Link>
+    {availableDepartments.length > 0 && <section className="retail-department-section" aria-labelledby="retail-department-heading">
+      <div className="retail-feature-heading">
+        <h2 id="retail-department-heading">Shop by department</h2>
+        <Link to="/shop">View full catalog <ArrowRight size={16} aria-hidden="true" /></Link>
+      </div>
+      <nav aria-label="Shop by department" className="retail-department-grid">
+        {availableDepartments.map(({ name, icon: Icon, count, photo }) => (
+          <Link to={departmentLink(name)} key={name} className="retail-department-card">
+            <div className="retail-department-photo" aria-hidden="true">
+              {photo ? <CatalogImage src={photo} alt="" /> : <Icon size={26} />}
+            </div>
+            <div><strong>{name}</strong><span>{count} in stock</span></div>
+            <ArrowRight size={16} aria-hidden="true" />
+          </Link>
         ))}
       </nav>
+    </section>}
+    <div className="retail-featured">
       <section aria-labelledby="retail-selection">
-        <h2 id="retail-selection" className="retail-section-title">Featured products</h2>
+        <div className="retail-feature-heading"><h2 id="retail-selection">Featured products</h2>
+          <Link to="/shop">Shop all <ArrowRight size={16} aria-hidden="true" /></Link>
+        </div>
         {!catalog.isPending && !catalog.error && selection.length === 0 && <p>No products are currently available.</p>}
         <div className="retail-products">
           {selection.map(product => <ProductCard key={product.id} product={classicProduct(product)} eagerImage />)}

@@ -92,6 +92,28 @@ type Coupon struct {
 }
 
 func (a app) addFulfillmentRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /market-api/delivery/check", func(w http.ResponseWriter, r *http.Request) {
+		var request struct {
+			PIN string `json:"pin"`
+		}
+		if err := decode(w, r, &request); err != nil {
+			apiError(w, err)
+			return
+		}
+		pin := strings.TrimSpace(request.PIN)
+		if !pinPattern.MatchString(pin) {
+			apiError(w, problem(400, "Enter a valid six-digit delivery PIN."))
+			return
+		}
+		pricing, err := orderPricing(r.Context(), a.store.db, FulfillmentRequest{PIN: pin}, 0)
+		if err != nil {
+			apiError(w, err)
+			return
+		}
+		jsonResponse(w, http.StatusOK, map[string]any{
+			"deliveryFee": pricing.DeliveryFee, "deliveryDays": pricing.DeliveryDays,
+		})
+	})
 	mux.HandleFunc("GET /market-api/operator/fulfillment", a.operatorRequired(a.listFulfillment))
 	mux.HandleFunc("PUT /market-api/operator/delivery-zones", a.operatorRequired(func(w http.ResponseWriter, r *http.Request) {
 		var zone DeliveryZone

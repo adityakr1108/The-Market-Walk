@@ -10,9 +10,9 @@ import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProductCard } from '@/components/ProductCard';
 import { database, Product, Review } from '@/lib/database';
-import { addProduct, classicProduct, rupees, useCatalog, useCustomer } from '@/market/commerce';
+import { addProduct, classicProduct, mallProductHref, rupees, useCatalog, useCustomer } from '@/market/commerce';
 import { toast } from '@/hooks/use-toast';
-import { Star, Heart, Package, Plus, Minus, TrendingUp, ZoomIn } from 'lucide-react';
+import { Star, Heart, MapPin, Package, Plus, Minus, TrendingUp, ZoomIn } from 'lucide-react';
 
 const ProductDetail: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -355,6 +355,7 @@ const ProductDetail: React.FC = () => {
                 : 'Out of Stock'
               }
             </Button>}
+            <Link className="classic-mall-link" to={mallProductHref(product.id)}><MapPin size={17} aria-hidden="true" /> Find this product in 3D</Link>
           </div>
 
           {/* Features/Tags */}

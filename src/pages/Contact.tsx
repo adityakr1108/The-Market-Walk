@@ -27,7 +27,7 @@ export default function Contact() {
         <div className="classic-info-links">
           <Link to="/orders"><ReceiptText size={17} aria-hidden="true" /> Your orders <ArrowRight size={16} aria-hidden="true" /></Link>
           <Link to="/profile"><UserRound size={17} aria-hidden="true" /> Your account <ArrowRight size={16} aria-hidden="true" /></Link>
-          <Link to="/"><MapPin size={17} aria-hidden="true" /> 3D mall <ArrowRight size={16} aria-hidden="true" /></Link>
+          <Link to="/mall"><MapPin size={17} aria-hidden="true" /> 3D mall <ArrowRight size={16} aria-hidden="true" /></Link>
         </div>
       </aside>
     </div>

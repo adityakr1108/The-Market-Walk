@@ -26,13 +26,13 @@ export default function Checkout() {
         {receipt.items.map(line => <div key={line.productId} className="flex justify-between gap-3 border-b pb-2"><span>{line.quantity} × {line.name}</span><strong>{rupees.format(line.unitPrice * line.quantity / 100)}</strong></div>)}
         <PriceBreakdown order={receipt} />
         <Button className="market-receipt-print" onClick={() => window.print()}><Printer size={16} /> Print receipt</Button>
-        <Link className="ml-4 underline" to={fromMall ? '/' : '/shop'}>Continue shopping</Link>
+        <Link className="ml-4 underline" to={fromMall ? '/mall' : '/shop'}>Continue shopping</Link>
       </CardContent>
     </Card> : <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(19rem,24rem)] lg:gap-7">
       <div className="min-w-0 space-y-4">
         {catalog.isPending && <p role="status">Loading your basket…</p>}
         {catalog.error && <p role="alert">{catalog.error.message}</p>}
-        {units.length === 0 && <p>Your cart is empty. <Link className="underline" to={fromMall ? '/' : '/shop'}>Browse products</Link></p>}
+        {units.length === 0 && <p>Your cart is empty. <Link className="underline" to={fromMall ? '/mall' : '/shop'}>Browse products</Link></p>}
         {missing && missing.length > 0 && <div role="alert">Some items are no longer available. <Button variant="outline" onClick={() => missing.forEach(([id])=>setQuantity(id,0))}>Remove unavailable items</Button></div>}
         {lineItems.map(({product,quantity}) => <Card key={product.id} className="galaxy-card">
           <CardContent className="flex gap-4 p-5 sm:gap-6 sm:p-6">

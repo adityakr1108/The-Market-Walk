@@ -193,13 +193,13 @@
 .market-shelf-search { background: #16221b; border: 1px solid #486454; padding: .5rem .65rem; border-radius: .38rem; width: 100%; font-size: .84rem; color: #f1f7f2; margin-bottom: .7rem; }
 .floor-map { position: absolute; z-index: 2; inset: 0; background: #192721; padding: clamp(.45rem,2vw,1rem); }
 .floor-map-plan { position: relative; width: min(100%,40rem); margin: auto; height: 100%; background: linear-gradient(90deg,transparent 44%,#385143 44%,#385143 56%,transparent 56%),#293b30; border: 1px solid #52705d; border-radius: .55rem; }
-.floor-map button { position: absolute; display: inline-flex; align-items: center; justify-content: center; gap: .2rem; max-width: 33%; transform: translate(-50%,-50%); color: #eff5ef; padding: .36rem .48rem; font-size: .73rem; line-height: 1.15; border: 1px solid #567063; border-radius: .35rem; background: #1d3026; text-align: center; }
-.floor-map button svg { flex: none; }
-.floor-map button:hover,.floor-map button[aria-current] { border-color: #b4dfc2; background: #436752; }
+.floor-map-plan button { position: absolute; display: inline-flex; align-items: center; justify-content: center; gap: .2rem; max-width: 33%; transform: translate(-50%,-50%); color: #eff5ef; padding: .36rem .48rem; font-size: .73rem; line-height: 1.15; border: 1px solid #567063; border-radius: .35rem; background: #1d3026; text-align: center; }
+.floor-map-plan button svg { flex: none; }
+.floor-map-plan button:hover,.floor-map-plan button[aria-current] { border-color: #b4dfc2; background: #436752; }
 .floor-map .floor-map-destination { background: #d2e8d8; color: #162a22; }
 .floor-map .floor-map-destination:hover,.floor-map .floor-map-destination[aria-current] { background: #a9d6b8; }
 @media(max-width:760px) { .market-layout { grid-template-columns: minmax(0,1fr); } .market-stage { height: min(53dvh,440px); min-height: 310px; } }
-@media(max-width:580px) { .market-header { flex-wrap: wrap; } .market-header .shopping-mode { order: 3; width: 100%; } .floor-map button { padding: .3rem .25rem; font-size: .68rem; } .floor-map button:not(.floor-map-destination) svg { display: none; } }
+@media(max-width:580px) { .market-header { flex-wrap: wrap; } .market-header .shopping-mode { order: 3; width: 100%; } .floor-map-plan button { padding: .3rem .25rem; font-size: .68rem; } .floor-map-plan button:not(.floor-map-destination) svg { display: none; } }
 
 @media screen {
   .market-shell[data-view-mode] {
@@ -234,3 +234,19 @@
   .market-shell[data-view-mode] .market-panel { max-height: none; }
   .market-fullscreen-label { display: none; }
 }
+
+.floor-map { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .5rem; }
+.floor-map-search { position: relative; z-index: 3; width: min(100%,40rem); margin-inline: auto; }
+.floor-map-search label { display: flex; align-items: center; gap: .5rem; padding: .3rem .6rem; border: 1px solid #789783; border-radius: .4rem; color: #eef5ee; background: #1d3026; }
+.floor-map-search input { flex: 1; min-width: 0; min-height: 30px; color: inherit; background: transparent; }
+.floor-map-search input::placeholder { color: #c0d1c5; }
+.floor-map-results { position: absolute; top: calc(100% + .25rem); inset-inline: 0; max-height: min(13rem, 40vh); overflow: auto; padding: .25rem; border: 1px solid #789783; border-radius: .45rem; background: #23372c; color: #eef5ee; }
+.floor-map-results li > button { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; width: 100%; gap: .2rem .75rem; padding: .4rem .55rem; border-radius: .3rem; text-align: left; }
+.floor-map-results li > button:hover, .floor-map-results li > button:focus-visible { background: #42654f; }
+.floor-map-results small { color: #d6e8da; }
+.floor-map-results li[role=status] { padding: .5rem; }
+
+.market-guide-trip > .market-guide-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: .35rem; min-width: 0; }
+.market-guide-actions a, .market-guide-actions button { display: inline-flex; align-items: center; min-height: 2rem; padding: .23rem .52rem; border: 1px solid #658674; border-radius: .38rem; color: #eff8ef; font-size: .76rem; font-weight: 650; }
+.market-guide-actions a:hover, .market-guide-actions button:hover { background: #3a5344; border-color: #a2cfb6; }
+.market-controls-help { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: .35rem 1rem; padding: .6rem .7rem; border: 1px solid #415460; border-radius: .45rem; background: #192b37; color: #eef0f2; }

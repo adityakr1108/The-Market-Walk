@@ -12,7 +12,12 @@ export const useCustomer = () => useQuery({
   initialData: null as Customer | null,
   queryFn: skipToken,
 });
-export const useCatalog = () => useQuery({ queryKey: ['market-store'], queryFn: () => marketRequest<MarketStore>('store') });
+export const useCatalog = () => useQuery({
+  queryKey: ['market-store'],
+  queryFn: ({ signal }) => marketRequest<MarketStore>('store', { signal }),
+  staleTime: 30_000,
+});
+export const mallProductHref = (id: string) => '/mall?' + new URLSearchParams({ product: id });
 export const jsonBody = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 export const isPremium = (product: MarketProduct) => product.roomId === 'premium';
 export const rupees = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });

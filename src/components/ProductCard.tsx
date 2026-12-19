@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Heart, ShoppingBag, Star } from 'lucide-react';
+import { ArrowUpRight, Eye, Heart, ShoppingBag, Star } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { CatalogImage } from '@/components/CatalogImage';
 import { database } from '@/lib/database';
@@ -13,9 +13,10 @@ interface ProductCardProps {
   onAddToWishlist?: (productId: string) => void;
   isInWishlist?: boolean;
   eagerImage?: boolean;
+  onQuickView?: (button: HTMLButtonElement) => void;
 }
 
-export function ProductCard({ product, onAddToWishlist, isInWishlist = false, eagerImage = false }: ProductCardProps) {
+export function ProductCard({ product, onAddToWishlist, isInWishlist = false, eagerImage = false, onQuickView }: ProductCardProps) {
   const { data: user } = useCustomer();
   const [, refresh] = useState(0);
   const saved = onAddToWishlist ? isInWishlist : Boolean(user && database.getWishlist(user.id).some(item => item.productId === product.id));
@@ -69,6 +70,8 @@ export function ProductCard({ product, onAddToWishlist, isInWishlist = false, ea
             {product.rating.toFixed(1)} <span>({product.reviewCount})</span>
           </span>}
         </div>
+        {onQuickView && <button type="button" className="catalog-quick-view" aria-label={'Quick view: ' + product.name}
+          onClick={event => onQuickView(event.currentTarget)}><Eye size={16} aria-hidden="true" /> Quick view</button>}
         {premiumLocked && !soldOut
           ? <Button asChild variant="outline" className="catalog-buy"><Link to={href}>View details <ArrowUpRight size={14} /></Link></Button>
           : <Button type="button" variant="secondary" className="catalog-buy" disabled={soldOut} onClick={add}><ShoppingBag size={15} /> {soldOut ? 'Sold out' : 'Add to cart'}</Button>}

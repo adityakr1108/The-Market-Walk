@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Armchair, Box, Compass, CookingPot, Cpu, Map, MapPin, Maximize, Minimize, Plus, RotateCw, ScanLine, Shirt, ShoppingBag, ShoppingBasket, UserRound, Wheat, X } from 'lucide-react';
 import { addProduct, isPremium, useBasket, useCatalog, useCustomer } from './commerce';
 import { money } from './marketTypes';
@@ -35,6 +35,8 @@ function ProductVisual({ product, room, large = false }: { product: MarketProduc
 
 
 export default function Market() {
+  const [params, setParams] = useSearchParams();
+  const requestedProduct = params.get('product') || undefined;
   const catalog = useCatalog();
   const { data: store, isPending: busy } = catalog;
   const connection = catalog.error?.message;
@@ -61,7 +63,8 @@ export default function Market() {
   const [guideVisible, setGuideVisible] = useState(true);
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideQuery, setGuideQuery] = useState('');
-  const [guideTargetId, setGuideTargetId] = useState<string>();
+  const [guideTargetId, setGuideTargetId] = useState(requestedProduct);
+  const [controlsOpen, setControlsOpen] = useState(false);
   const [guideStatus, setGuideStatus] = useState<GuideStatus | null>(null);
   const focusedOnTill = useRef(false);
   const displayState = useRef<TillDisplay>();
@@ -77,6 +80,8 @@ export default function Market() {
   }
   const showSidebar = flat || counterOpen || guideOpen || directoryOpen;
   const guideTarget = products.find(item => item.id === guideTargetId);
+  const guideDepartment = rooms.find(room => room.id === guideTarget?.roomId);
+  const requestedUnavailable = Boolean(store && requestedProduct && !products.some(item => item.id === requestedProduct));
   const guideTerm = guideQuery.trim().toLocaleLowerCase();
   const guideMatches = guideTerm ? products.filter(item =>
     [item.name,item.brand,item.category].some(value => value.toLocaleLowerCase().includes(guideTerm))).slice(0,7) : [];
@@ -192,7 +197,8 @@ export default function Market() {
       };
     } catch { setFlat(true); }
   }, [flat, store, interact, hoverProduct]);
-  useEffect(() => { floor.current?.setPaused(directoryOpen); }, [directoryOpen, flat, store]);
+  useEffect(() => { floor.current?.setPaused(directoryOpen || guideOpen || accountOpen); }, [directoryOpen, guideOpen, accountOpen, flat, store]);
+  useEffect(() => { if (flat && guideDepartment) setZone(guideDepartment.id); }, [flat, guideDepartment]);
   useEffect(() => { floor.current?.showGuide(guideVisible); }, [guideVisible, flat, store]);
   useEffect(() => {
     floor.current?.guideTo(guideVisible ? guideTargetId : undefined);
@@ -223,8 +229,14 @@ export default function Market() {
     if (!flat) canvas.current?.focus({ preventScroll: true });
   }
 
+  function stopGuidance() {
+    setGuideTargetId(undefined);
+    if (requestedProduct) setParams({}, { replace: true });
+  }
+
   function findProduct(product: MarketProduct) {
     setGuideOpen(false);
+    setDirectoryOpen(false);
     closeProduct();
     setSearch('');
     setGuideVisible(true);
@@ -267,12 +279,12 @@ export default function Market() {
       {accountOpen && <CustomerAccess onAuthenticated={() => accountDialog.current?.close()} />}
     </dialog>
     <header className="market-header">
-      <Link to="/" className="market-brand" onClick={() => visit('floor')}><span><ShoppingBag size={20} /></span><b>{mallName}</b></Link>
+      <Link to="/mall" className="market-brand" onClick={() => visit('floor')}><span><ShoppingBag size={20} /></span><b>{mallName}</b></Link>
       <ShoppingMode active="mall" />
       <div className="market-header-actions">
         {customer ? <Link to="/profile">Account</Link>
           : <button type="button" className="market-basket-button" onClick={openAccount}><UserRound size={17} /> Sign in</button>}
-        <button type="button" onClick={openCounter} className="market-basket-button"><ShoppingBasket size={17} /> <span>Basket</span><b>{basketCount}</b></button>
+        <button type="button" onClick={openCounter} className="market-basket-button" aria-label={"Basket, " + basketCount + (basketCount === 1 ? " item" : " items")}><ShoppingBasket size={17} aria-hidden="true" /> <span>Basket</span><b>{basketCount}</b></button>
       </div>
     </header>
     <div className={showSidebar ? 'market-layout' : 'market-layout market-layout-full'}>
@@ -330,8 +342,12 @@ export default function Market() {
                 </button>)}
               </div>
             </>}
-            {directoryOpen && store && <FloorMap store={store} area={zone} onVisit={visit} />}
+            {directoryOpen && store && <FloorMap store={store} area={zone} onVisit={visit} onFindProduct={findProduct} />}
           </div>
+          {requestedUnavailable && <div className="market-guide-trip"><MapPin size={20} aria-hidden="true" />
+            <div><strong>Product no longer available</strong><span>Search the floor map for another item.</span></div>
+            <button type="button" className="market-back" onClick={stopGuidance}>Dismiss</button>
+          </div>}
           {guideTarget && !counterOpen && <div className="market-guide-trip">
             <MapPin size={20} aria-hidden="true" />
             <div><strong>{guideTarget.name}</strong><span role="status">{flat ? 'Find it in ' + guideTarget.category + '.' :
@@ -339,11 +355,23 @@ export default function Market() {
               guideStatus === 'waiting' ? 'Mira is waiting by the display. Follow the floor markers to meet her.' :
               guideStatus === 'unavailable' ? 'Mira couldn’t find an open route. Try the floor map.' :
               'Mira is walking to the display. Follow her or use the green floor markers.'}</span></div>
-            <button type="button" className="market-back" onClick={() => setGuideTargetId(undefined)}>Stop guidance</button>
+            <div className="market-guide-actions">
+              {guideDepartment && !flat && <button type="button" onClick={() => {
+                stopGuidance();
+                visit(guideDepartment.id);
+              }}>Go to {guideDepartment.label}</button>}
+              <Link to={'/product/' + guideTarget.id}>View product</Link>
+              <button type="button" className="market-back" onClick={stopGuidance}>Stop guidance</button>
+            </div>
           </div>}
           <div className="market-hints">
-            <span><kbd>W A S D</kbd> Move · Drag to look · Hover or tap an item · <kbd>E</kbd> Inspect</span>
-            <button type="button" onClick={() => { setFlat(value => !value); if (!counterOpen) setZone('floor'); closeProduct(); setAim(null); }}>{flat ? 'Open 3D view' : 'Use catalog view'}</button>
+            {!flat && <button type="button" aria-expanded={controlsOpen} aria-controls="market-controls-help"
+              onClick={() => setControlsOpen(open => !open)}>{controlsOpen ? 'Hide controls' : 'How to move'}</button>}
+            <button type="button" onClick={() => { setFlat(value => !value); if (!counterOpen) setZone(guideTarget?.roomId ?? 'floor'); closeProduct(); setAim(null); }}>{flat ? 'Open 3D view' : 'Use catalog view'}</button>
+            {!flat && controlsOpen && <div id="market-controls-help" className="market-controls-help">
+              <span><kbd>W A S D</kbd> Move</span><span>Drag to look</span><span><kbd>E</kbd> Inspect</span>
+              <span>On touchscreens, use the arrows to move and tap a product to inspect it.</span>
+            </div>}
           </div>
 
         <nav aria-label="Floor directory" className="market-directory" hidden={directoryOpen}>

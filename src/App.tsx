@@ -47,11 +47,12 @@ export default function App() {
         <ThemeProvider>
               <BrowserRouter>
                 <Routes>
-                  <Route index element={<ShopView />} />
+                  <Route path="/mall" element={<ShopView />} />
                   <Route path="/admin-login" element={<Suspense fallback={<p className="p-6" role="status">Opening market operations…</p>}><MarketOperator /></Suspense>} />
                   <Route path="/market-operator" element={<Suspense fallback={<p className="p-6" role="status">Opening market operations…</p>}><MarketOperator /></Suspense>} />
                   <Route path="/admin/*" element={<Suspense fallback={<p className="p-6" role="status">Opening market operations…</p>}><MarketOperator /></Suspense>} />
                   <Route element={<StoreLayout />}>
+                    <Route index element={<Home />} />
                     <Route path="store" element={<Home />} />
                     <Route path="shop" element={<Shop />} />
                     <Route path="product/:id" element={<ProductDetail />} />

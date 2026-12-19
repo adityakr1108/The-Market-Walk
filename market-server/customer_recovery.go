@@ -1,14 +1,11 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"net/mail"
@@ -19,41 +16,6 @@ import (
 )
 
 type recoveryMailer func(context.Context, string, string) error
-
-func resendRecoveryMailer(apiKey, from string) recoveryMailer {
-	if strings.TrimSpace(apiKey) == "" || strings.TrimSpace(from) == "" {
-		return nil
-	}
-	client := &http.Client{
-		Timeout:       10 * time.Second,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-	return func(ctx context.Context, email, link string) error {
-		body, err := json.Marshal(map[string]any{
-			"from": from, "to": []string{email}, "subject": "Reset your Market Walk password",
-			"text": "Use this link within 30 minutes to choose a new password for The Market Walk:\n\n" + link +
-				"\n\nIf you did not request this, you can ignore this email.",
-		})
-		if err != nil {
-			return err
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://api.resend.com/emails", bytes.NewReader(body))
-		if err != nil {
-			return err
-		}
-		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "Bearer "+apiKey)
-		response, err := client.Do(req)
-		if err != nil {
-			return err
-		}
-		defer response.Body.Close()
-		if response.StatusCode < 200 || response.StatusCode >= 300 {
-			return fmt.Errorf("email provider returned HTTP %d", response.StatusCode)
-		}
-		return nil
-	}
-}
 
 func (a app) addRecoveryRoutes(mux *http.ServeMux, limited func(http.ResponseWriter, *http.Request) bool) {
 	// Bound concurrent mail requests, including requests for unknown accounts.

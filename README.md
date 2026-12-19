@@ -301,3 +301,15 @@ Checkout collects a customer's name, email, and Indian mobile number on first us
 Both checkouts issue a printable receipt and offer counter pickup or cash on delivery in configured areas. In **Admin → Delivery & discounts**, add active delivery zones using three- to six-digit Indian PIN prefixes, with a fee and estimated number of days. The longest active matching prefix determines the rate. Create fixed or percentage coupon codes with an optional minimum merchandise subtotal. Customers can use one coupon per order.
 
 In **Admin → Orders**, staff mark a delivery packed and out for delivery. After receiving cash, staff confirm payment and mark the order delivered. Customers can see the status in their account. Two confirmed payments on the customer's most recent orders unlock Premium. Customers can also request a one-time ₹99 Premium payment and pay at the counter.
+
+### Resend customer emails
+
+To send password resets, new-account welcomes, and order confirmations through Resend, verify a sending domain and add these environment variables to the Render backend:
+
+- `MARKET_RESEND_API_KEY` — a Resend key with Sending access.
+- `MARKET_RESEND_FROM` — a verified sender, such as `The Market Walk <market@mail.example.com>`.
+- `MARKET_PUBLIC_ORIGIN` — the canonical HTTPS storefront origin with no path. The backend uses it for email links and to validate browser writes.
+
+The Resend settings take precedence over the Google Apps Script relay when both Resend values are present. The old `MARKET_RECOVERY_FROM` fallback still supports reset-only delivery when no relay is configured. The app sends through only one provider per event. Failures appear in the Render logs and do not retry automatically.
+
+After deploying with these settings, request a password reset for an existing test account, register a fresh test account, and place a signed-in test order. Check their status in Resend under **Emails**.

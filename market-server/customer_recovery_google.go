@@ -30,16 +30,35 @@ type customerMail struct {
 	PaymentMethod string `json:"paymentMethod,omitempty"`
 }
 
-func configuredCustomerMailers() (recoveryMailer, func(customerMail)) {
-	endpoint := strings.TrimSpace(os.Getenv("MARKET_GOOGLE_SCRIPT_URL"))
-	secret := strings.TrimSpace(os.Getenv("MARKET_GOOGLE_SCRIPT_SECRET"))
-	if endpoint == "" && secret == "" {
-		return resendRecoveryMailer(os.Getenv("MARKET_RESEND_API_KEY"), os.Getenv("MARKET_RECOVERY_FROM")), nil
+func configuredCustomerMailers(publicOrigin *url.URL) (recoveryMailer, func(customerMail)) {
+	apiKey := strings.TrimSpace(os.Getenv("MARKET_RESEND_API_KEY"))
+	from := strings.TrimSpace(os.Getenv("MARKET_RESEND_FROM"))
+	client := &http.Client{
+		Timeout:       10 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
-	mailer := googleScriptCustomerMailer(endpoint, secret, googleScriptRecoveryClient())
+	mailer := resendCustomerMailer(apiKey, from, publicOrigin, client)
 	if mailer == nil {
-		log.Print("Google Apps Script customer email is disabled: check the deployment URL and shared secret.")
-		return nil, nil
+		if from != "" && apiKey == "" {
+			log.Print("Resend customer email requires MARKET_RESEND_API_KEY and MARKET_RESEND_FROM.")
+		}
+		endpoint := strings.TrimSpace(os.Getenv("MARKET_GOOGLE_SCRIPT_URL"))
+		secret := strings.TrimSpace(os.Getenv("MARKET_GOOGLE_SCRIPT_SECRET"))
+		if endpoint == "" && secret == "" {
+			legacyFrom := strings.TrimSpace(os.Getenv("MARKET_RECOVERY_FROM"))
+			if legacyMailer := resendCustomerMailer(apiKey, legacyFrom, publicOrigin, client); legacyMailer != nil {
+				return func(ctx context.Context, email, link string) error {
+					return legacyMailer(ctx, customerMail{Email: email, ResetURL: link})
+				}, nil
+			}
+		}
+		mailer = googleScriptCustomerMailer(endpoint, secret, googleScriptRecoveryClient())
+		if mailer == nil {
+			if endpoint != "" || secret != "" {
+				log.Print("Google Apps Script customer email is disabled: check the deployment URL and shared secret.")
+			}
+			return nil, nil
+		}
 	}
 	recovery := func(ctx context.Context, email, link string) error {
 		return mailer(ctx, customerMail{Email: email, ResetURL: link})

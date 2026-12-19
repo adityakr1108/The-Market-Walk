@@ -1,315 +1,106 @@
-# 🌌 Galaxy Store - E-Commerce Platform
+# The Market Walk
 
-A modern, feature-rich e-commerce platform built with **React 18**, **TypeScript**, and **Tailwind CSS**. Galaxy Store offers a premium shopping experience with advanced features like premium memberships, trending products, wishlist management, and comprehensive admin controls.
+The Market Walk is an Indian marketplace with a classic storefront and a walkable 3D mall. Both share the live catalog, basket, customer accounts, and order API.
 
-## ✨ Features
+[Live storefront](https://marketwalk.adityakr1108.tech/) · [3D mall](https://marketwalk.adityakr1108.tech/mall) · [GitHub repository](https://github.com/adityakr1108/The-Market-Walk)
 
-### 🛍️ Customer Features
-- **Product Catalog**: Browse products by categories, brands, and price ranges
-- **Premium Products**: Exclusive products for premium members with glossy gold styling
-- **Trending Products**: Hot items with glossy red styling and special indicators  
-- **Combo Products**: Products that are both premium and trending with unique gradient styling
-- **Advanced Search & Filters**: Search by name, filter by category, brand, price, and ratings
-- **Shopping Cart**: Add/remove items with quantity management
-- **Wishlist**: Save favorite products for later
-- **User Authentication**: Secure login/register with profile management
-- **Order Management**: Track orders with detailed history
-- **Coupon System**: Apply discount codes at checkout (SAVE10, FLAT100, FREESHIP)
-- **Multiple Shipping Options**: Choose from various US states with dollar pricing
-- **Responsive Design**: Optimized for desktop, tablet, and mobile devices
-- **Theme Support**: Built-in dark theme with cosmic styling
+## Shopping and store operations
 
-### 👨‍💼 Admin Features
-- **Dashboard**: Comprehensive analytics and overview with charts
-- **Product Management**: Add, edit, delete products with inventory tracking
-- **Order Management**: View and update order statuses
-- **Coupon Management**: Create and manage discount codes
-- **Sales Forecasting**: Analytics with interactive charts (using Recharts)
-- **Promo Banner Management**: Create and manage hero section banners
+- The classic storefront opens at `/`. Browse departments, filter the catalog, inspect a product in Quick View, or use **Find in 3D** to get directions.
+- The 3D mall opens at `/mall`. Use **W A S D** to move, drag to look, and press **E** or click a product to inspect it. The floor map and Mira guide help you find a department or product. **Use catalog view** works without WebGL.
+- Guests can check delivery by Indian PIN before checkout. Customers sign in to order, choose counter pickup or cash on delivery where available, and view their receipts and delivery status.
+- Staff sign in at `/admin-login` to manage stock, products, delivery zones, coupons, orders, and payments. Add active three- to six-digit PIN prefixes under **Delivery & discounts**. The longest active match sets the fee and delivery estimate.
 
-## 🚀 Tech Stack
+React, TypeScript, and Three.js run on Cloudflare Pages. A Pages Function forwards `/market-api/*` to the Go service on Render and returns session cookies on the storefront origin. Supabase PostgreSQL stores accounts, catalog data, orders, and uploaded product photos.
 
-- **Frontend**: React 18, TypeScript, Tailwind CSS
-- **UI Components**: Radix UI + shadcn/ui component system
-- **Routing**: React Router DOM v6
-- **State Management**: React Context API (AuthContext, CartContext, ThemeContext)
-- **Icons**: Lucide React
-- **Charts**: Recharts for analytics
-- **Forms**: React Hook Form with Zod validation
-- **Styling**: Tailwind CSS with custom animations
-- **Build Tool**: Vite with SWC
-- **Development**: ESLint, TypeScript
-- **Package Manager**: npm/bun
-- **Storage**: LocalStorage with planned SQLite integration
+## Run locally
 
-## 📦 Installation & Setup
-
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/Aditya-Kumar-1108/nebula-e-shop-dreams.git
-   cd E-Commerce
-   ```
-
-2. **Install dependencies**
-   ```bash
-   npm install
-   # or
-   bun install
-   ```
-
-3. **Start the development server**
-   ```bash
-   npm run dev
-   # Server runs on port 8080 by default
-   ```
-
-4. **Build for production**
-   ```bash
-   npm run build
-   npm run preview
-   ```
-
-5. **Open your browser**
-   Navigate to `http://localhost:8080`
-
-## 🏗️ Project Structure
-
-```
-src/
-├── components/           # Reusable UI components
-│   ├── ui/              # shadcn/ui base components (40+ components)
-│   ├── admin/           # Admin panel components
-│   │   ├── AdminDashboard.tsx
-│   │   ├── AdminProductManagement.tsx
-│   │   ├── AdminOrderManagement.tsx
-│   │   └── SalesForecast.tsx
-│   ├── ProductCard.tsx  # Product display with premium/trending styles
-│   ├── Navbar.tsx       # Navigation with auth & cart
-│   ├── BannerCarousel.tsx # Hero banners carousel
-│   └── AuthModal.tsx    # Login/Register modal
-├── pages/               # Page components
-│   ├── Home.tsx         # Landing page with carousels
-│   ├── Shop.tsx         # Product listing with filters
-│   ├── Cart.tsx         # Shopping cart with US shipping
-│   ├── Orders.tsx       # Order history
-│   ├── Profile.tsx      # User profile management
-│   ├── Wishlist.tsx     # Saved products
-│   ├── Admin.tsx        # Admin panel
-│   ├── About.tsx        # Company information
-│   └── Contact.tsx      # Contact form
-├── contexts/            # React Context providers
-│   ├── AuthContext.tsx  # Authentication state
-│   ├── CartContext.tsx  # Shopping cart state  
-│   └── ThemeContext.tsx # Theme management
-├── lib/                 # Utilities and data
-│   ├── database.ts      # LocalStorage data layer
-│   ├── productData.ts   # Sample product data
-│   ├── expandedProductData.ts # Extended products
-│   ├── initializeProducts.ts  # Data initialization
-│   └── utils.ts         # Helper functions
-└── hooks/               # Custom hooks
-    ├── use-mobile.tsx   # Mobile detection
-    └── use-toast.ts     # Toast notifications
-```
-
-## 🎨 Styling System
-
-The app uses a custom cosmic-themed design system built on Tailwind CSS:
-
-### Product Cards
-- **Premium Products**: Gold gradient with glossy effects (`.premium-card`)
-- **Trending Products**: Red gradient with glossy effects (`.trending-card`)  
-- **Combo Products**: Multi-color gradient for premium + trending (`.combo-card`)
-
-### Button Styles  
-- **Premium Buttons**: Gold styling (`.btn-premium`)
-- **Trending Buttons**: Red styling (`.btn-trending`)
-- **Combo Buttons**: Multi-gradient styling (`.btn-combo`)
-
-### Theme Colors
-```css
-/* Custom CSS variables defined in index.css */
---galaxy-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
---premium-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
---trending-gradient: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
-```
-
-## 👤 Default Users and Sample Data
-
-### Test Accounts
-- **Customer**: email: `user@galaxy.com`, password: `password123`
-- **Admin**: email: `admin@galaxy.com`, password: `admin123`
-
-### Sample Data Included
-- **Products**: 50+ products across multiple categories (Electronics, Fashion, Gaming, etc.)
-- **Categories**: Electronics, Fashion, Sports & Fitness, Home & Kitchen, Health & Beauty, Books, Gaming, Audio, Wearables, Furniture
-- **Brands**: Apple, Samsung, Nike, Adidas, Sony, Herman Miller, CosmicGaming, etc.
-- **Coupons**: 
-  - `SAVE10` - 10% off entire order
-  - `FLAT100` - $100 off orders 
-  - `FREESHIP` - Free shipping
-- **Shipping**: US states with realistic costs ($50-100, 2-5 days)
-
-## �️ Available Scripts
-
-```bash
-npm run dev          # Start development server
-npm run build        # Build for production  
-npm run build:dev    # Build in development mode
-npm run lint         # Run ESLint
-npm run preview      # Preview production build
-```
-
-## 🎯 Key Features Implemented
-
-### Customer Experience
-- ✅ Product browsing with filtering and search
-- ✅ Shopping cart with persistent storage
-- ✅ User authentication and profiles  
-- ✅ Order placement and tracking
-- ✅ Wishlist functionality
-- ✅ Coupon system
-- ✅ Responsive design
-- ✅ Premium/trending product styling
-
-### Admin Panel
-- ✅ Product management (CRUD operations)
-- ✅ Order management and status updates  
-- ✅ Coupon management
-- ✅ Sales analytics with charts
-- ✅ Banner management
-- ✅ User management
-
-### Technical
-- ✅ TypeScript for type safety
-- ✅ Component-based architecture
-- ✅ Context API for state management
-- ✅ LocalStorage for data persistence
-- ✅ Responsive UI with Tailwind CSS
-- ✅ Form validation with Zod
-- ✅ Toast notifications
-- ✅ Error handling
-
-## 🔧 Configuration
-
-### Development Server
-The Vite configuration runs the development server on:
-- **Host**: `::` (all interfaces)  
-- **Port**: `8080`
-- **Plugins**: React SWC, Component Tagger (dev mode)
-
-### Path Aliases
-```typescript
-// Configured in vite.config.ts
-"@": path.resolve(__dirname, "./src")
-```
-
-### No Environment Variables Required
-The app runs completely client-side with no external API dependencies.
-
-## 🚀 Deployment
-
-### Build Commands
-```bash
-# Production build
-npm run build
-
-# Development build  
-npm run build:dev
-
-# Preview build locally
-npm run preview
-```
-
-### Deployment Platforms
-- **Vercel**: Connect GitHub repo for automatic deployments
-- **Netlify**: Drag & drop the `dist` folder
-- **GitHub Pages**: Use GitHub Actions for deployment
-- **Any static hosting**: Upload the `dist` folder
-
-## 🔮 Future Enhancements
-
-### Planned Features
-- [ ] Backend API integration (Node.js/Express)
-- [ ] Real SQLite/PostgreSQL database
-- [ ] Payment processing (Stripe integration)
-- [ ] Email notifications
-- [ ] Product reviews and ratings
-- [ ] Real-time inventory updates
-- [ ] Advanced search with Elasticsearch
-- [ ] PWA capabilities
-- [ ] Multi-language support
-
-### Database Integration Ready
-The codebase includes infrastructure for SQLite integration:
-- Database abstraction layer in `lib/database.ts`
-- SQLite emulator in `lib/sqliteDatabase.ts`  
-- Migration-ready data models
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch: `git checkout -b feature/amazing-feature`
-3. Commit changes: `git commit -m 'Add amazing feature'`
-4. Push to branch: `git push origin feature/amazing-feature`
-5. Open a Pull Request
-
-## 📄 License
-
-This project is licensed under the MIT License.
-
-## 📧 Contact & Support
-
-- **Repository**: [nebula-e-shop-dreams](https://github.com/Aditya-Kumar-1108/nebula-e-shop-dreams)
-- **Issues**: Create an issue on GitHub
-- **Developer**: Aditya Kumar
-
----
-
-**✨ Built with passion using React, TypeScript, and the power of the cosmos! 🌌**
-## Walkable 3D market
-
-The Market Walk opens on the home route. Explore the Clothing, Electronics, Kitchen, Grocery, Home & Living, and Accessories departments on one open floor. Walk with W A S D, drag to look around, and click a product display or press E to inspect it. Use the floor directory to jump to a department. **Use catalog view** provides a shopping option without WebGL. The clothing rack rotates when reduced motion is off. See [photo credits](docs/mall-photo-credits.md) for image sources.
-
-Run the market from the repository root with Node.js 24, npm, and Go 1.26.4 or newer.
+From the repository root, install Node.js 24, npm, and Go 1.26.4 or newer:
 
 ```powershell
 npm ci
-npm run build
 npm run market:server
 ```
 
-Open http://127.0.0.1:4070 for the 3D mall or `/store` for the classic storefront. Both views share the catalog, basket, customer accounts and order API. The 3D billing counter has a cashier who scans the basket and displays the amount due and an order-reference QR on the customer monitor. The classic storefront keeps its separate cart and order summary. For development, run `npm run market:server` in one terminal and `npm run dev` in another. Vite forwards market API requests to port 4070.
+In a second terminal, run `npm run dev` and open [localhost:8080](http://localhost:8080). Vite proxies the API to `127.0.0.1:4070`.
 
-The Go server seeds the catalog and floor layout from `market-server/catalog.json`. Seed prices use integer paise and display in INR. SQLite stores product prices, stock, and receipts at `market-data/galaxy.sqlite` by default. For deployment, set `MARKET_DATABASE` to a path on a persistent disk, `HOST` to `0.0.0.0`, and `PORT` to the host's assigned port. The 3D shopping flow requires the Go service and its database.
+To serve a production-style local build, run `npm run build` before starting `npm run market:server`, then open [127.0.0.1:4070](http://127.0.0.1:4070). The backend seeds the catalog from [market-server/catalog.json](market-server/catalog.json). Local runs use `market-data/galaxy.sqlite` by default. Set `MARKET_DATABASE` to change the SQLite file or `MARKET_DIST` to change the frontend build directory. Set `DATABASE_URL` to use PostgreSQL instead.
 
-For separate frontend and backend hosting with no Render disk, follow the [Cloudflare Pages, Render, and Supabase deployment guide](docs/market-deployment.md). Set `DATABASE_URL` to use PostgreSQL. The Go application keeps its customer authentication and checkout API.
+Run the backend tests with `go test ./market-server/...` and check frontend types with `npx tsc --noEmit -p tsconfig.app.json`.
 
-| Endpoint | Purpose |
+## Deploy the backend on Render
+
+| Setting | Value |
 | --- | --- |
-| GET /market-api/health | Check the server and database. |
-| GET /market-api/products | Read live catalog prices and stock. |
-| GET /market-api/store | Read currency, floor layout, and the product catalog. |
-| POST /market-api/quote | Price the basket from the current server catalog without changing stock. |
-| POST /market-api/orders | Validate the quote, record billing, assign a receipt number, and deduct stock in one transaction. Retrying the same basket with the same checkout key returns the original receipt. |
-| GET /market-api/orders/:id | Read a receipt owned by the signed-in customer. |
+| Repository and branch | `adityakr1108/The-Market-Walk` on `main` |
+| Service type and runtime | Web Service with Go |
+| Root directory | Repository root |
+| Build command | `go build -o market-api ./market-server` |
+| Start command | `./market-api` |
+| Health check | `/market-api/health` |
 
-Set `MARKET_ADMIN_USERNAME` and a unique `MARKET_ADMIN_PASSWORD` of at least 16 characters in the server environment. Open `/admin-login` to sign in, manage products, confirm payments, and review receipts. Existing scripts can use the optional `MARKET_OPERATOR_TOKEN` as a bearer credential. Keep the staff password and any token out of the frontend build and source control. Product photos can be uploaded as JPEG or PNG up to 8 MB and 16 megapixels.
+In **Render → Environment**, configure:
 
-Checkout collects a customer's name, email, and Indian mobile number on first use. Save the randomly generated password when it is shown. Customers return with their email and password. For an HTTPS deployment behind a reverse proxy, set `MARKET_PUBLIC_ORIGIN` to the final public origin, such as `https://store.example.com`. This allows the server to check browser writes against the public origin and enables Secure session cookies and HSTS. Keep the frontend and API on that origin.
+| Variable | Value |
+| --- | --- |
+| `HOST` | `0.0.0.0` |
+| `PORT` | Render supplies the assigned port |
+| `MARKET_API_ONLY` | `1` |
+| `MARKET_PUBLIC_ORIGIN` | `https://marketwalk.adityakr1108.tech`, without a path or trailing slash |
+| `DATABASE_URL` | Supabase PostgreSQL **Session pooler** URL on port `5432`, with `sslmode=verify-full&sslrootcert=/etc/secrets/supabase-ca.crt` |
+| `MARKET_ADMIN_USERNAME` | Your staff account name |
+| `MARKET_ADMIN_PASSWORD` | A unique staff password of at least 16 characters |
+| `MARKET_OPERATOR_TOKEN` | Optional bearer credential for existing operator API integrations |
+| `MARKET_SECURE_COOKIES` | Optional `1` to force secure cookies. The HTTPS public origin already enables them for this deployment. |
 
-Both checkouts issue a printable receipt and offer counter pickup or cash on delivery in configured areas. In **Admin → Delivery & discounts**, add active delivery zones using three- to six-digit Indian PIN prefixes, with a fee and estimated number of days. The longest active matching prefix determines the rate. Create fixed or percentage coupon codes with an optional minimum merchandise subtotal. Customers can use one coupon per order.
+In Supabase, open **Connect** to get the session pooler URL. In the database settings, download the CA certificate. Upload it in Render as a **Secret File** named `supabase-ca.crt`. Keep database credentials and mail keys on Render. For an existing SQLite installation, follow the [SQLite import instructions](docs/market-deployment.md#1-set-up-supabase) before the first PostgreSQL startup. [Render environment and secret files](https://render.com/docs/configure-environment-variables)
 
-In **Admin → Orders**, staff mark a delivery packed and out for delivery. After receiving cash, staff confirm payment and mark the order delivered. Customers can see the status in their account. Two confirmed payments on the customer's most recent orders unlock Premium. Customers can also request a one-time ₹99 Premium payment and pay at the counter.
+## Deploy the frontend on Cloudflare Pages
 
-### Resend customer emails
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Framework preset | React (Vite) |
+| Root directory | Repository root |
+| Node.js | Set `NODE_VERSION` to `24` |
+| Build command | `npm ci --include=dev && npm run build` |
+| Build output directory | `dist` |
+| `MARKET_API_ORIGIN` | `https://the-market-walk.onrender.com`, without a path or trailing slash |
 
-To send password resets, new-account welcomes, and order confirmations through Resend, verify a sending domain and add these environment variables to the Render backend:
+Set `MARKET_API_ORIGIN` in the production Pages project's **Settings → Variables and Secrets**. It is the **Render API origin**. `MARKET_PUBLIC_ORIGIN` is the **customer-facing storefront origin** and belongs in Render. Browser writes and password reset links use that one canonical storefront address. Use the custom domain for sign-in and checkout. [Cloudflare Pages build settings](https://developers.cloudflare.com/pages/configuration/build-configuration/)
 
-- `MARKET_RESEND_API_KEY` — a Resend key with Sending access.
-- `MARKET_RESEND_FROM` — a verified sender, such as `The Market Walk <market@mail.example.com>`.
-- `MARKET_PUBLIC_ORIGIN` — the canonical HTTPS storefront origin with no path. The backend uses it for email links and to validate browser writes.
+### Custom domain
 
-The Resend settings take precedence over the Google Apps Script relay when both Resend values are present. The old `MARKET_RECOVERY_FROM` fallback still supports reset-only delivery when no relay is configured. The app sends through only one provider per event. Failures appear in the Render logs and do not retry automatically.
+`adityakr1108.tech` uses the Cloudflare nameservers `aron.ns.cloudflare.com` and `javon.ns.cloudflare.com`. Once the zone is **Active**, use **Workers & Pages → The Market Walk → Custom domains** to attach `marketwalk.adityakr1108.tech`. Cloudflare Pages creates the corresponding DNS record for a domain in the same account. If you change the hostname, update `MARKET_PUBLIC_ORIGIN` on Render and redeploy. [Pages custom domains](https://developers.cloudflare.com/pages/configuration/custom-domains/)
 
-After deploying with these settings, request a password reset for an existing test account, register a fresh test account, and place a signed-in test order. Check their status in Resend under **Emails**.
+## Transactional email and Gmail forwarding
+
+The backend sends password resets, welcome emails, and order confirmations through Resend. The sender is `market@mail.adityakr1108.tech` and replies go to `support@adityakr1108.tech`.
+
+1. In **Resend → Domains**, add `mail.adityakr1108.tech`. In this deployment, select **Tokyo** and use the sending records Resend gives you for that domain.
+2. In **Cloudflare → adityakr1108.tech → DNS → Records**, add Resend’s DKIM TXT and the SPF TXT and MX return-path records with the exact names, values, and priority shown by Resend. Use **Auto configure** if offered. Wait for **Verified** in Resend. [Resend domain verification](https://resend.com/docs/dashboard/domains/introduction)
+3. Create a Market Walk API key with **Sending access** scoped to `mail.adityakr1108.tech`. Add the following in Render and redeploy:
+
+   | Variable | Value |
+   | --- | --- |
+   | `MARKET_RESEND_API_KEY` | Market Walk sending key from Resend |
+   | `MARKET_RESEND_FROM` | `The Market Walk <market@mail.adityakr1108.tech>` |
+
+4. In **Cloudflare → Email Service → Email Routing**, onboard the root domain `adityakr1108.tech` if needed. Add and verify your Gmail under **Destination addresses**. Under **Routing rules**, set `support@adityakr1108.tech` to **Send to an email** and select that Gmail. Keep the Cloudflare routing MX records on the root and the Resend return-path MX on its sending subdomain. The app already sets Reply-To to the support alias. [Cloudflare Email Routing](https://developers.cloudflare.com/email-service/get-started/route-emails/)
+
+The Resend Free plan currently includes 100 emails per day and 3,000 per month, shared with Little Botanists when both apps use the same Resend team. Failed sends appear in Render logs. [Resend pricing](https://resend.com/pricing)
+
+### Optional Apps Script fallback
+
+If the new Resend key and sender pair is incomplete, the backend can use `MARKET_GOOGLE_SCRIPT_URL` (deployed web app URL ending in `/exec`) and `MARKET_GOOGLE_SCRIPT_SECRET`. The script properties are `RECOVERY_RELAY_SECRET` (same secret) and `RECOVERY_PUBLIC_ORIGIN` (same storefront origin). See [Apps Script deployment instructions](docs/gmail-recovery.md#1-create-the-apps-script-web-app). The legacy `MARKET_RECOVERY_FROM` setting with a Resend key only supports password resets when the Google relay is absent. Complete `MARKET_RESEND_FROM` and `MARKET_RESEND_API_KEY` settings take precedence.
+
+## Verify a deployment
+
+1. Check [Render health](https://the-market-walk.onrender.com/market-api/health) and [storefront health](https://marketwalk.adityakr1108.tech/market-api/health). Both should return `{"status":"ok"}`.
+2. Browse the classic store and `/mall`, use **Check delivery** with a configured PIN, and place a signed-in test order. Staff can verify it under **Orders** in `/admin-login`.
+3. Request a password reset for a test account and verify the link takes you to the custom storefront. For the order and reset, check **Resend → Emails**, then use Gmail’s message details to verify Reply-To.
+4. To test inbound support mail, send to `support@adityakr1108.tech` from a **different** account than the Gmail destination. Check the destination Inbox and **Cloudflare Email Routing → Activity log**.
+
+## Credits and support
+
+Built by Aditya Kumar. See [mall photo credits](docs/mall-photo-credits.md) for image sources. This project is licensed under the MIT License. Report bugs under [GitHub Issues](https://github.com/adityakr1108/The-Market-Walk/issues).

@@ -5,11 +5,10 @@ import { CustomerAccess } from './CustomerAccess';
 import { setQuantity } from './commerce';
 import { money } from './marketTypes';
 import type { MarketQuote } from './marketTypes';
-import type { TillDisplay } from './marketTill';
+import { counterScanTiming, type TillDisplay } from './marketTill';
 import { useCheckout } from './useCheckout';
 import { DeliveryDetails, FulfillmentFields, needsFulfillmentUpdate, pickupDraft, PriceBreakdown } from './FulfillmentFields';
 
-const scanTiming = { soundAt: 420, nextAt: 760 };
 type ScanUnit = { productId: string; price: number };
 type Scan = { quote: MarketQuote; steps: ScanUnit[]; index: number; total: number; read: boolean };
 
@@ -28,11 +27,12 @@ function playBeep(context: AudioContext | undefined) {
   oscillator.onended = () => { oscillator.disconnect(); envelope.disconnect(); };
 }
 
-export default function CounterCheckout({ onDisplay, onClose }: {
+export default function CounterCheckout({ onDisplay, onClose, showGoogle }: {
+  showGoogle: boolean;
   onDisplay: (state?: TillDisplay) => void;
   onClose: () => void;
 }) {
-  const { catalog, account, units, lineItems, missing, current, receipt, problem, busy, checkout, refreshQuote, fulfillment, applyFulfillment } = useCheckout();
+  const { catalog, account, units, lineItems, missing, current, receipt, problem, storefrontIssue, recoveringQuote, busy, checkout, refreshQuote, fulfillment, applyFulfillment } = useCheckout();
   const [draft,setDraft] = useState(pickupDraft);
   const needsUpdate = needsFulfillmentUpdate(draft,fulfillment);
   const [scan, setScan] = useState<Scan>();
@@ -43,6 +43,8 @@ export default function CounterCheckout({ onDisplay, onClose }: {
   const active = job?.steps[job.index];
   const item = active && lineItems.find(line => line.product.id === active.productId);
   const finished = Boolean(job && !active);
+  const scanImage = item?.product.image;
+  const scanName = item?.product.name;
   const scannedUnits = new Map<string, number>();
   if (job) {
     for (const { productId } of job.steps.slice(0,job.index + Number(job.read))) {
@@ -82,7 +84,7 @@ export default function CounterCheckout({ onDisplay, onClose }: {
   useEffect(() => {
     if (!job || !active) return;
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const duration = job.read ? (reduced ? 95 : scanTiming.nextAt - scanTiming.soundAt) : (reduced ? 140 : scanTiming.soundAt);
+    const duration = job.read ? (reduced ? 95 : counterScanTiming.nextAt - counterScanTiming.soundAt) : (reduced ? 140 : counterScanTiming.soundAt);
     const timer = window.setTimeout(() => {
       if (job.read) setScan({ ...job, index: job.index + 1, read: false });
       else {
@@ -98,7 +100,7 @@ export default function CounterCheckout({ onDisplay, onClose }: {
     if (receipt && qr) {
       onDisplay({
         phase: 'receipt', label: 'Amount due', amount: money(receipt.total, receipt.currency, 'en-IN'),
-        detail: receipt.number ?? 'Bill ready', qr,
+        detail: receipt.number ?? 'Bill ready', qr, receiptId: receipt.id,
       });
       return;
     }
@@ -107,15 +109,15 @@ export default function CounterCheckout({ onDisplay, onClose }: {
         phase: finished ? 'review' : 'scan',
         label: finished ? 'Basket checked' : job.read ? 'Item scanned' : 'Scanning item',
         amount: money(job.total,job.quote.currency,'en-IN'),
-        detail: finished ? 'Ready to generate bill' : item ? item.product.name + ' · ' + (job.index + 1) + '/' + job.steps.length : 'Checking basket',
-        image: item?.product.image,
+        detail: finished ? 'Ready to generate bill' : scanName ? scanName + ' · ' + (job.index + 1) + '/' + job.steps.length : 'Checking basket',
+        image: scanImage,
         scanStep: job.index,
         read: job.read,
       });
       return;
     }
     onDisplay();
-  }, [onDisplay, receipt, qr, job, finished, item?.product.image, item?.product.name]);
+  }, [onDisplay, receipt, qr, job, finished, scanImage, scanName]);
   useEffect(() => () => onDisplay(), [onDisplay]);
 
   const qrPath = useMemo(() => {
@@ -171,19 +173,25 @@ export default function CounterCheckout({ onDisplay, onClose }: {
           {!finished && <div className="till-total"><span>Running total</span><strong>{money(job.total,job.quote.currency,'en-IN')}</strong></div>}
         </>}
         {account.isPending ? <p role="status">Checking your account…</p> :
-          account.isSuccess && !account.data && <CustomerAccess />}
+          account.isSuccess && !account.data && <CustomerAccess showGoogle={showGoogle} />}
         {account.error && <div><p role="alert">{account.error.message}</p>
           <button className="market-back" type="button" onClick={() => void account.refetch()}>Retry account check</button></div>}
         {!job && <FulfillmentFields draft={draft} onChange={setDraft} apply={applyFulfillment} busy={busy} changed={needsUpdate} />}
         {!job && <PriceBreakdown order={needsUpdate ? undefined : current} />}
         {invalidStock && <p className="market-error" role="alert">The basket exceeds available stock. Remove the affected item before scanning.</p>}
+        {recoveringQuote && <p role="status">Updating your bill…</p>}
+        {storefrontIssue && <p role="alert">
+          {storefrontIssue.url
+            ? <>Checkout is available on the <a href={storefrontIssue.url + location.pathname}>live storefront</a>.</>
+            : 'Checkout is unavailable on this storefront.'}
+        </p>}
         {problem && <p className="market-error" role="alert">{problem} <button type="button" className="market-back" onClick={() => { setScan(undefined); refreshQuote(); }}>Refresh bill</button></p>}
         {account.data && !job &&
           <button className="market-primary" type="button" disabled={!current || needsUpdate || !!missing?.length || invalidStock} onClick={openBasket}><ShoppingBasket size={17} /> Open basket</button>}
         {job && !finished && <button className="market-back" type="button" onClick={() => setScan(undefined)}>Cancel scan</button>}
         {finished && job && <>
           <PriceBreakdown order={job.quote} />
-          <button className="market-primary" type="button" disabled={busy || !!problem || !account.data} onClick={() => void checkout()}><ScanLine size={17} /> {busy ? 'Generating bill…' : 'Generate bill'}</button>
+          <button className="market-primary" type="button" disabled={busy || !current || !!problem || !!storefrontIssue || !account.data} onClick={() => void checkout()}><ScanLine size={17} /> {busy ? 'Generating bill…' : 'Generate bill'}</button>
           <button className="market-back" type="button" disabled={busy} onClick={() => setScan(undefined)}>Edit basket</button>
         </>}
       </>}

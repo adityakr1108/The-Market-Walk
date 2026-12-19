@@ -381,7 +381,7 @@ export default function Market() {
         </nav>
       </section>
       {showSidebar && <aside className="market-panel" ref={panel} aria-label="Market catalog">
-        {counterOpen ? <CounterCheckout onDisplay={updateTill} onClose={() => visit('floor')} /> : <div className="market-panel-inner">
+        {counterOpen ? <CounterCheckout showGoogle={!accountOpen} onDisplay={updateTill} onClose={() => visit('floor')} /> : <div className="market-panel-inner">
           {guideOpen ? <>
             <div className="market-panel-heading"><UserRound size={21} aria-hidden="true" /><h1>Find a product with Mira</h1></div>
             <p>{flat ? 'Search for a product to find its department.' : 'Mira stays to your right while you browse. Choose a product and she’ll go to its display first.'}</p>

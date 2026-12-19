@@ -80,7 +80,7 @@ export function money(amount: number, currency: string, locale: string) {
 }
 
 export class MarketRequestError extends Error {
-  constructor(message: string, public readonly status: number) {
+  constructor(message: string, public readonly status: number, public readonly code?: string, public readonly storefront?: string) {
     super(message);
   }
 }
@@ -104,8 +104,8 @@ export function warmAccountApi() {
 
 export async function marketRequest<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch('/market-api/' + path, options);
-  if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('The market server is unavailable.');
+  if (!response.headers.get('content-type')?.includes('application/json')) throw new MarketRequestError('The market server is unavailable.', response.status);
   const result = await response.json();
-  if (!response.ok) throw new MarketRequestError(result.error || 'The market could not complete the request.', response.status);
+  if (!response.ok) throw new MarketRequestError(result.error || 'The market could not complete the request.', response.status, result.code, result.storefront);
   return result as T;
 }

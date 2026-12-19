@@ -170,6 +170,9 @@ func (s *StoreDB) migrate(seedCatalog bool) error {
 	CREATE TABLE IF NOT EXISTS orders (id TEXT PRIMARY KEY, checkout_key TEXT NOT NULL UNIQUE, basket TEXT NOT NULL, total BIGINT NOT NULL CHECK(total>=0), created_at TEXT NOT NULL);
 	CREATE TABLE IF NOT EXISTS order_items (order_id TEXT NOT NULL REFERENCES orders(id), product_id TEXT NOT NULL REFERENCES products(id), name TEXT NOT NULL, quantity INTEGER NOT NULL CHECK(quantity>0), unit_price INTEGER NOT NULL CHECK(unit_price>=0), PRIMARY KEY(order_id,product_id));
 	CREATE TABLE IF NOT EXISTS customers (id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, mobile TEXT NOT NULL, salt BYTEA NOT NULL, password_hash BYTEA NOT NULL, premium INTEGER NOT NULL DEFAULT 0);
+	CREATE TABLE IF NOT EXISTS customer_google_identities (subject TEXT PRIMARY KEY, customer_id TEXT NOT NULL UNIQUE REFERENCES customers(id) ON DELETE CASCADE);
+	CREATE TABLE IF NOT EXISTS customer_google_nonces (nonce TEXT PRIMARY KEY, expires BIGINT NOT NULL);
+	CREATE INDEX IF NOT EXISTS market_google_nonce_expiry ON customer_google_nonces(expires);
 	CREATE TABLE IF NOT EXISTS customer_sessions (hash BYTEA PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), expires BIGINT NOT NULL);
 	CREATE TABLE IF NOT EXISTS customer_password_resets (customer_id TEXT PRIMARY KEY REFERENCES customers(id) ON DELETE CASCADE, token_hash BYTEA NOT NULL UNIQUE, expires BIGINT NOT NULL, retry_at BIGINT NOT NULL);
 	CREATE TABLE IF NOT EXISTS operator_sessions (hash BYTEA PRIMARY KEY, expires BIGINT NOT NULL);

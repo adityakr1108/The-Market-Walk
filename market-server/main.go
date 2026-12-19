@@ -30,6 +30,7 @@ type app struct {
 	sendRecoveryEmail recoveryMailer
 	notifyCustomer    func(customerMail)
 	notifyCatalog     func(context.Context)
+	verifyGoogle      func(context.Context, googleProof) (googleAccount, error)
 }
 
 func jsonResponse(w http.ResponseWriter, status int, data any) {
@@ -345,7 +346,7 @@ func main() {
 	defer store.db.Close()
 	recoveryMailer, notifyCustomer := configuredCustomerMailers(publicOrigin)
 	server := &http.Server{Addr: net.JoinHostPort(env("HOST", "127.0.0.1"), env("PORT", "4070")),
-		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: recoveryMailer, notifyCustomer: notifyCustomer, notifyCatalog: configuredCatalogNotifier()}.handler(),
+		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: recoveryMailer, notifyCustomer: notifyCustomer, notifyCatalog: configuredCatalogNotifier(), verifyGoogle: configuredGoogleVerifier()}.handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 45 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()

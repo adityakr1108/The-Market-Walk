@@ -36,6 +36,17 @@ const premiumPrice = 9900
 
 var indiaMobile = regexp.MustCompile(`^(\+91)?[6-9][0-9]{9}$`)
 
+func normalizeCustomerMobile(value string) (string, error) {
+	mobile := strings.NewReplacer(" ", "", "-", "").Replace(value)
+	if !indiaMobile.MatchString(mobile) {
+		return "", problem(400, "Enter a valid Indian mobile number.")
+	}
+	if !strings.HasPrefix(mobile, "+") {
+		mobile = "+91" + mobile
+	}
+	return mobile, nil
+}
+
 func (a app) customer(r *http.Request) (Customer, error) {
 	var c Customer
 	cookie, err := r.Cookie(sessionCookie)
@@ -130,6 +141,7 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 		return false
 	}
 	a.addRecoveryRoutes(mux, limited)
+	a.addGoogleRoutes(mux, limited)
 	mux.HandleFunc("POST /market-api/customer/register", func(w http.ResponseWriter, r *http.Request) {
 		if limited(w, r) {
 			return
@@ -141,15 +153,13 @@ func (a app) addCustomerRoutes(mux *http.ServeMux) {
 		}
 		in.Name = strings.TrimSpace(in.Name)
 		in.Email = strings.ToLower(strings.TrimSpace(in.Email))
-		in.Mobile = strings.NewReplacer(" ", "", "-", "").Replace(in.Mobile)
+		mobile, phoneErr := normalizeCustomerMobile(in.Mobile)
 		email, err := mail.ParseAddress(in.Email)
-		if len(in.Name) < 2 || len(in.Name) > 120 || len(in.Email) > 254 || err != nil || email.Address != in.Email || !indiaMobile.MatchString(in.Mobile) {
+		if len(in.Name) < 2 || len(in.Name) > 120 || len(in.Email) > 254 || err != nil || email.Address != in.Email || phoneErr != nil {
 			apiError(w, problem(400, "Enter your name, a valid email, and an Indian mobile number."))
 			return
 		}
-		if !strings.HasPrefix(in.Mobile, "+") {
-			in.Mobile = "+91" + in.Mobile
-		}
+		in.Mobile = mobile
 		if err := validateNewCustomerPassword(in.Password); err != nil {
 			apiError(w, err)
 			return

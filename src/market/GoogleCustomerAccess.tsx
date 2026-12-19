@@ -10,7 +10,10 @@ type GoogleAPI = {
 };
 type GoogleWindow = Window & { google?: { accounts?: { id?: GoogleAPI } } };
 
-const clientId = import.meta.env.VITE_MARKET_GOOGLE_CLIENT_ID?.trim();
+const productionClientId = window.location.hostname === 'marketwalk.adityakr1108.tech'
+  ? '865849062860-h0jlpuadja0g6e0ov041sovj1gut06qg.apps.googleusercontent.com'
+  : '';
+const clientId = import.meta.env.VITE_MARKET_GOOGLE_CLIENT_ID?.trim() || productionClientId;
 let googleLibrary: Promise<GoogleAPI> | undefined;
 
 function loadGoogleLibrary() {

@@ -75,7 +75,7 @@ Set `MARKET_API_ORIGIN` in the production Pages project's **Settings → Variabl
 
 ### Google sign-in
 
-Use an External web client in Google Auth Platform. Add `https://marketwalk.adityakr1108.tech` to Authorized JavaScript origins and leave the redirect URI blank for the popup. Set the same public Client ID as `MARKET_GOOGLE_CLIENT_ID` in Render and `VITE_MARKET_GOOGLE_CLIENT_ID` in Cloudflare Pages, then deploy both. [Google Identity Services setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
+Use an External web client in Google Auth Platform. Add `https://marketwalk.adityakr1108.tech` to Authorized JavaScript origins and leave the redirect URI blank for the popup. The canonical production site and API have a default public client ID. To override it, set the same public Client ID as `MARKET_GOOGLE_CLIENT_ID` in Render and `VITE_MARKET_GOOGLE_CLIENT_ID` in Cloudflare Pages, then deploy both. [Google Identity Services setup](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid)
 
 New shoppers can sign in with Google immediately. The email signup form requires an Indian mobile number. Existing shoppers sign in with their password and link a Google account with the same email from **Your account**. Google signup supports Gmail and Google Workspace accounts. Users with other Google account email addresses can register with email, then link Google from **Your account**.
 

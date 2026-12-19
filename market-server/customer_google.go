@@ -32,6 +32,10 @@ var googleSubjectFormat = regexp.MustCompile(`^[A-Za-z0-9_-]{1,255}$`)
 
 func configuredGoogleVerifier() func(context.Context, googleProof) (googleAccount, error) {
 	clientID := strings.TrimSpace(os.Getenv("MARKET_GOOGLE_CLIENT_ID"))
+	if clientID == "" && (strings.TrimRight(strings.TrimSpace(os.Getenv("MARKET_PUBLIC_ORIGIN")), "/") == "https://marketwalk.adityakr1108.tech" ||
+		os.Getenv("RENDER_EXTERNAL_HOSTNAME") == "the-market-walk.onrender.com") {
+		clientID = "865849062860-h0jlpuadja0g6e0ov041sovj1gut06qg.apps.googleusercontent.com"
+	}
 	if clientID == "" {
 		return nil
 	}

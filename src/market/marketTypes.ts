@@ -85,6 +85,23 @@ export class MarketRequestError extends Error {
   }
 }
 
+let nextAccountWarmup = 0;
+
+// Start Render while the visitor fills out the form. The form can submit independently.
+export function warmAccountApi() {
+  const now = Date.now();
+  if (now < nextAccountWarmup) return;
+  nextAccountWarmup = now + 2 * 60 * 1000;
+
+  void fetch('/market-api/health', {
+    cache: 'no-store',
+    credentials: 'omit',
+    signal: AbortSignal.timeout?.(75_000),
+  }).catch(() => {
+    // A failed warm-up must never prevent sign-in or registration.
+  });
+}
+
 export async function marketRequest<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch('/market-api/' + path, options);
   if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('The market server is unavailable.');

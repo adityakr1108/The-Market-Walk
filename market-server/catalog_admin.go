@@ -60,6 +60,7 @@ func (s *StoreDB) saveCatalogProduct(ctx context.Context, id string, edit catalo
 	}
 	p := Product{ID: id, Name: edit.Name, Description: edit.Description, Category: category, Brand: edit.Brand,
 		Image: edit.Image, RoomID: edit.RoomID, Price: *edit.Price}
+	var previous int64
 	if id == "" {
 		p.Stock = *edit.Stock
 		p.ID, err = newID()
@@ -69,6 +70,12 @@ func (s *StoreDB) saveCatalogProduct(ctx context.Context, id string, edit catalo
 		_, err = tx.ExecContext(ctx, `INSERT INTO products (name,description,category,brand,image,price,stock,room_id,id,catalog_edited)
 			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,1)`, p.Name, p.Description, p.Category, p.Brand, p.Image, p.Price, p.Stock, p.RoomID, p.ID)
 	} else {
+		if edit.Stock != nil {
+			previous, err = s.lockProductStock(ctx, tx, id)
+			if err != nil {
+				return Product{}, err
+			}
+		}
 		err = tx.QueryRowContext(ctx, `UPDATE products SET name=$1,description=$2,category=$3,brand=$4,image=$5,price=$6,stock=COALESCE($7,stock),room_id=$8,catalog_edited=1
 			WHERE id=$9 AND room_id IS NOT NULL AND archived=0 AND stock=COALESCE($10,stock)
 			RETURNING stock`, p.Name, p.Description, p.Category, p.Brand, p.Image, p.Price, edit.Stock, p.RoomID, p.ID, edit.ExpectedStock).Scan(&p.Stock)
@@ -82,7 +89,22 @@ func (s *StoreDB) saveCatalogProduct(ctx context.Context, id string, edit catalo
 	if err != nil {
 		return Product{}, err
 	}
+	if edit.Stock != nil {
+		if err := recordInventory(ctx, tx, p.ID, p.Stock-previous, p.Stock, "admin", ""); err != nil {
+			return Product{}, err
+		}
+	}
 	return p, tx.Commit()
+}
+
+func (s *StoreDB) lockProductStock(ctx context.Context, tx *sql.Tx, id string) (int64, error) {
+	// Take the write lock before reading stock and preserve it through the ledger insert.
+	var stock int64
+	err := tx.QueryRowContext(ctx, "UPDATE products SET stock=stock WHERE id=$1 AND room_id IS NOT NULL AND archived=0 RETURNING stock", id).Scan(&stock)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = problem(http.StatusNotFound, "Product not found.")
+	}
+	return stock, err
 }
 
 func requireCatalogRow(result sql.Result) error {

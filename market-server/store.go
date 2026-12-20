@@ -95,6 +95,8 @@ type Receipt struct {
 	CustomerOrder  bool         `json:"customerOrder,omitempty"`
 	Pricing        OrderPricing `json:"pricing"`
 	DeliveryStatus string       `json:"deliveryStatus,omitempty"`
+	CancelledAt    string       `json:"cancelledAt,omitempty"`
+	PickupStatus   string       `json:"pickupStatus,omitempty"`
 }
 
 type StoreDB struct {
@@ -184,6 +186,9 @@ func (s *StoreDB) migrate(seedCatalog bool) error {
 	CREATE TABLE IF NOT EXISTS market_counters (name TEXT PRIMARY KEY, value BIGINT NOT NULL);
 	CREATE TABLE IF NOT EXISTS delivery_zones (prefix TEXT PRIMARY KEY, fee BIGINT NOT NULL, days INTEGER NOT NULL, active INTEGER NOT NULL);
 	CREATE TABLE IF NOT EXISTS market_coupons (code TEXT PRIMARY KEY, kind TEXT NOT NULL, value BIGINT NOT NULL, minimum BIGINT NOT NULL, active INTEGER NOT NULL);
+	CREATE TABLE IF NOT EXISTS inventory_movements (id TEXT PRIMARY KEY, product_id TEXT NOT NULL REFERENCES products(id), change_count BIGINT NOT NULL, stock_after BIGINT NOT NULL, reason TEXT NOT NULL, order_id TEXT, recorded_at TEXT NOT NULL);
+	CREATE INDEX IF NOT EXISTS market_inventory_recent ON inventory_movements(recorded_at DESC);
+	CREATE TABLE IF NOT EXISTS market_email_queue (id TEXT PRIMARY KEY, payload TEXT NOT NULL, next_attempt BIGINT NOT NULL, sent_at BIGINT);
 	`)
 	if err != nil {
 		return err
@@ -202,6 +207,9 @@ func (s *StoreDB) migrate(seedCatalog bool) error {
 		{"orders", "order_seq", "BIGINT"},
 		{"orders", "order_pricing", "TEXT NOT NULL DEFAULT '{}'"},
 		{"orders", "delivery_status", "TEXT NOT NULL DEFAULT ''"},
+		{"orders", "cancelled_at", "TEXT"},
+		{"orders", "pickup_status", "TEXT NOT NULL DEFAULT ''"},
+		{"premium_orders", "starts_at", "TEXT"},
 	} {
 		if s.postgres {
 			if _, err := tx.Exec("ALTER TABLE " + column.table + " ADD COLUMN IF NOT EXISTS " + column.name + " " + column.kind); err != nil {
@@ -356,11 +364,11 @@ func quote(ctx context.Context, q Querier, b Basket, lockProducts bool) (Quote, 
 	return result, nil
 }
 
-const receiptFields = "id,COALESCE(receipt_no,''),total,currency,created_at,method,tendered,cash_change,COALESCE(paid_at,''),customer_id IS NOT NULL,order_pricing,delivery_status"
+const receiptFields = "id,COALESCE(receipt_no,''),total,currency,created_at,method,tendered,cash_change,COALESCE(paid_at,''),customer_id IS NOT NULL,order_pricing,delivery_status,COALESCE(cancelled_at,''),pickup_status"
 
 func readReceipt(row scanner) (r Receipt, err error) {
 	var details string
-	err = row.Scan(&r.ID, &r.Number, &r.Total, &r.Currency, &r.CreatedAt, &r.Method, &r.Tendered, &r.Change, &r.PaidAt, &r.CustomerOrder, &details, &r.DeliveryStatus)
+	err = row.Scan(&r.ID, &r.Number, &r.Total, &r.Currency, &r.CreatedAt, &r.Method, &r.Tendered, &r.Change, &r.PaidAt, &r.CustomerOrder, &details, &r.DeliveryStatus, &r.CancelledAt, &r.PickupStatus)
 	if err == nil {
 		err = json.Unmarshal([]byte(details), &r.Pricing)
 	}
@@ -505,16 +513,16 @@ func (s *StoreDB) checkout(ctx context.Context, b Basket) (Receipt, bool, error)
 		return Receipt{}, false, err
 	}
 	for _, line := range q.Items {
-		res, err := tx.ExecContext(ctx, "UPDATE products SET stock=stock-$1 WHERE id=$2 AND stock>=$3", line.Quantity, line.ProductID, line.Quantity)
-		if err != nil {
-			return Receipt{}, false, err
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return Receipt{}, false, err
-		}
-		if n != 1 {
+		var remaining int64
+		err := tx.QueryRowContext(ctx, "UPDATE products SET stock=stock-$1 WHERE id=$2 AND stock>=$3 RETURNING stock", line.Quantity, line.ProductID, line.Quantity).Scan(&remaining)
+		if errors.Is(err, sql.ErrNoRows) {
 			return Receipt{}, false, problem(http.StatusConflict, "Stock changed. Review your basket.")
+		}
+		if err != nil {
+			return Receipt{}, false, err
+		}
+		if err := recordInventory(ctx, tx, line.ProductID, -line.Quantity, remaining, "purchase", id); err != nil {
+			return Receipt{}, false, err
 		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO order_items VALUES ($1,$2,$3,$4,$5)", id, line.ProductID, line.Name, line.Quantity, line.UnitPrice); err != nil {
 			return Receipt{}, false, err

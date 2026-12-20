@@ -61,7 +61,7 @@ export function PriceBreakdown({ order }: { order: MarketQuote | Receipt | undef
 }
 
 export function DeliveryDetails({ order }: { order: Receipt }) {
-  if (!order.deliveryStatus) return null;
+  if (!order.deliveryStatus || order.cancelledAt) return null;
   return <div className="market-delivery-details">
     <strong>{deliveryLabels[order.deliveryStatus]}</strong>
     {order.pricing?.recipient && <p>{order.pricing.recipient}{order.pricing.mobile && <> · {order.pricing.mobile}</>}</p>}

@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { customerKey, jsonBody, rupees, signOutCustomer, useCustomer } from './commerce';
-import { MarketRequestError, marketRequest, warmAccountApi } from './marketTypes';
+import { marketRefreshMs, MarketRequestError, marketRequest, orderStatus, warmAccountApi } from './marketTypes';
 import type { Customer } from './commerce';
 import type { PremiumOrder, PremiumPlan, PremiumPlanId, Receipt } from './marketTypes';
 import { PremiumOrderDetails } from './PremiumOrderDetails';
@@ -201,8 +201,10 @@ export function Account({ registration = false }: { registration?: boolean }) {
   const [busy,setBusy] = useState(false);
   const orders = useQuery({
     queryKey: ['customer-orders', customer?.id],
-    queryFn: () => marketRequest<Receipt[]>('customer/orders'),
+    queryFn: ({ signal }) => marketRequest<Receipt[]>('customer/orders', { signal }),
     enabled: Boolean(customer) && reset === null && ordersOnly,
+    refetchInterval: query => query.state.data?.some(order => !order.cancelledAt &&
+      (order.method === 'cod' ? order.deliveryStatus !== 'delivered' : order.pickupStatus !== 'collected')) ? marketRefreshMs : false,
   });
   const [selectedPlan, setSelectedPlan] = useState<PremiumPlanId>('30-days');
   const premiumKey = ['customer-premium', customer?.id];
@@ -210,9 +212,18 @@ export function Account({ registration = false }: { registration?: boolean }) {
     queryKey: premiumKey,
     queryFn: ({ signal }) => marketRequest<{ plans: PremiumPlan[]; orders: PremiumOrder[] }>('customer/premium', { signal }),
     enabled: Boolean(customer) && reset === null,
+    refetchInterval: query => query.state.data?.orders.some(order => order.status === 'pending') ? marketRefreshMs : false,
   });
   const pendingPremium = premium.data?.orders.find(order => order.status === 'pending');
   const activePremium = premium.data?.orders.find(order => order.status === 'active');
+  const scheduledPremium = premium.data?.orders.find(order => order.status === 'scheduled');
+  const premiumActive = Boolean(activePremium);
+  const customerPremium = customer?.premium;
+  useEffect(() => {
+    if (customerId && premiumActive && !customerPremium) {
+      void client.invalidateQueries({ queryKey: customerKey });
+    }
+  }, [client, customerId, customerPremium, premiumActive]);
   const plan = premium.data?.plans.find(item => item.id === selectedPlan) ?? premium.data?.plans[0];
 
   useEffect(() => {
@@ -284,7 +295,7 @@ export function Account({ registration = false }: { registration?: boolean }) {
         {orders.error && <p role="alert">{orders.error.message}</p>}
         {orders.data?.length === 0 && <p>No product orders yet. <Link className="underline" to="/shop">Browse products</Link></p>}
         {orders.data?.map(order => <details key={order.id} className="customer-receipt">
-          <summary><strong>{order.number}</strong><span>{rupees.format(order.total / 100)}</span><span>{order.paidAt ? 'Paid' : order.method === 'cod' ? 'Cash on delivery' : 'Payment due'}</span></summary>
+          <summary><strong>{order.number}</strong><span>{rupees.format(order.total / 100)}</span><span>{orderStatus(order)}</span></summary>
           <DeliveryDetails order={order} />
           <PriceBreakdown order={order} />
           <ul className="mt-2">{order.items.map(line => <li key={line.productId}>{line.quantity} × {line.name}</li>)}</ul>
@@ -347,6 +358,7 @@ export function Account({ registration = false }: { registration?: boolean }) {
         <CardContent className="space-y-3">
           {activePremium ? <PremiumOrderDetails order={activePremium} /> :
             customer.premium && <p>Premium access active</p>}
+          {scheduledPremium && <div className="customer-receipt"><PremiumOrderDetails order={scheduledPremium} /></div>}
           <p className="text-sm text-muted-foreground">Active Premium members automatically get an extra 10% off merchandise after coupons.</p>
           {premium.isPending && <p role="status">Checking Premium status…</p>}
           {premium.error && <p role="alert">{premium.error.message}</p>}
@@ -354,15 +366,15 @@ export function Account({ registration = false }: { registration?: boolean }) {
             <PremiumOrderDetails order={pendingPremium} />
             <p className="mt-2 text-sm">Show the reference to staff when you pay at the counter.</p>
           </div>}
-          {!customer.premium && !pendingPremium && plan && <fieldset className="space-y-2">
-            <legend className="font-medium">Choose a Premium plan</legend>
-            <p className="text-sm text-muted-foreground">You can buy a plan without placing any orders. The plan starts when staff confirm payment.</p>
+          {(!customer.premium || activePremium?.endsAt) && !pendingPremium && !scheduledPremium && plan && <fieldset className="space-y-2">
+            <legend className="font-medium">{activePremium ? 'Renew Premium' : 'Choose a Premium plan'}</legend>
+            <p className="text-sm text-muted-foreground">{activePremium ? 'Your renewal starts when your current plan ends.' : 'You can buy a plan without placing any orders. The plan starts when staff confirm payment.'}</p>
             {premium.data?.plans.map(item => <label key={item.id} className="flex items-center gap-2">
               <input type="radio" name="premium-plan" checked={plan.id === item.id} disabled={busy}
                 onChange={() => setSelectedPlan(item.id)} />
               {item.label} <span className="text-muted-foreground">{rupees.format(item.amount / 100)}</span>
             </label>)}
-            <Button type="button" disabled={busy} onClick={() => void beginPremium()}>Request Premium payment</Button>
+            <Button type="button" disabled={busy} onClick={() => void beginPremium()}>{activePremium ? 'Request renewal' : 'Request Premium payment'}</Button>
             <p className="text-sm text-muted-foreground">You can also earn Premium by paying two recent orders ({customer.paidOrders} of 2 paid).</p>
           </fieldset>}
           <div className="flex flex-wrap gap-2">

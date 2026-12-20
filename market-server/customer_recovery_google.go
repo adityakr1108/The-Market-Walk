@@ -22,15 +22,23 @@ import (
 var scriptDeploymentPath = regexp.MustCompile("^/macros/s/[A-Za-z0-9_-]+/exec$")
 
 type customerMail struct {
-	Kind          string `json:"kind,omitempty"`
-	Email         string `json:"email"`
-	ResetURL      string `json:"resetUrl,omitempty"`
-	OrderNumber   string `json:"orderNumber,omitempty"`
-	OrderTotal    string `json:"orderTotal,omitempty"`
-	PaymentMethod string `json:"paymentMethod,omitempty"`
+	Kind           string `json:"kind,omitempty"`
+	Email          string `json:"email"`
+	ResetURL       string `json:"resetUrl,omitempty"`
+	OrderNumber    string `json:"orderNumber,omitempty"`
+	OrderTotal     string `json:"orderTotal,omitempty"`
+	PaymentMethod  string `json:"paymentMethod,omitempty"`
+	Status         string `json:"status,omitempty"`
+	ExpiresAt      int64  `json:"expiresAt,omitempty"`
+	IdempotencyKey string `json:"idempotencyKey,omitempty"`
 }
 
 func configuredCustomerMailers(publicOrigin *url.URL) (recoveryMailer, func(customerMail)) {
+	recovery, notify, _ := configuredMarketMail(publicOrigin)
+	return recovery, notify
+}
+
+func configuredMarketMail(publicOrigin *url.URL) (recoveryMailer, func(customerMail), func(context.Context, customerMail) error) {
 	apiKey := strings.TrimSpace(os.Getenv("MARKET_RESEND_API_KEY"))
 	from := strings.TrimSpace(os.Getenv("MARKET_RESEND_FROM"))
 	client := &http.Client{
@@ -49,7 +57,7 @@ func configuredCustomerMailers(publicOrigin *url.URL) (recoveryMailer, func(cust
 			if legacyMailer := resendCustomerMailer(apiKey, legacyFrom, publicOrigin, client); legacyMailer != nil {
 				return func(ctx context.Context, email, link string) error {
 					return legacyMailer(ctx, customerMail{Email: email, ResetURL: link})
-				}, nil
+				}, nil, nil
 			}
 		}
 		mailer = googleScriptCustomerMailer(endpoint, secret, googleScriptRecoveryClient())
@@ -57,7 +65,7 @@ func configuredCustomerMailers(publicOrigin *url.URL) (recoveryMailer, func(cust
 			if endpoint != "" || secret != "" {
 				log.Print("Google Apps Script customer email is disabled: check the deployment URL and shared secret.")
 			}
-			return nil, nil
+			return nil, nil, nil
 		}
 	}
 	recovery := func(ctx context.Context, email, link string) error {
@@ -79,7 +87,7 @@ func configuredCustomerMailers(publicOrigin *url.URL) (recoveryMailer, func(cust
 			log.Printf("could not send customer %s email: mail relay is busy", message.Kind)
 		}
 	}
-	return recovery, notify
+	return recovery, notify, mailer
 }
 
 func googleScriptRecoveryClient() *http.Client {

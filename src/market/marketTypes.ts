@@ -18,6 +18,8 @@ export interface Receipt {
   method?: 'counter' | 'cash' | 'cod';
   pricing?: OrderPricing;
   deliveryStatus?: 'pending' | 'packed' | 'out_for_delivery' | 'delivered';
+  cancelledAt?: string;
+  pickupStatus?: 'ready' | 'collected';
   tendered: number;
   change: number;
   total: number;
@@ -38,7 +40,7 @@ export interface PremiumOrder {
   reference: string;
   plan: PremiumPlanId | 'legacy';
   amount: number;
-  status: 'pending' | 'active' | 'expired';
+  status: 'pending' | 'active' | 'scheduled' | 'expired';
   requestedAt?: string;
   startsAt?: string;
   endsAt?: string;
@@ -75,6 +77,15 @@ export const deliveryLabels = {
   out_for_delivery: 'Out for delivery',
   delivered: 'Delivered',
 };
+
+export function orderStatus(order: Receipt) {
+  if (order.cancelledAt) return 'Cancelled';
+  if (order.pickupStatus === 'ready') return 'Ready for pickup';
+  if (order.pickupStatus === 'collected') return 'Collected';
+  if (order.deliveryStatus && order.deliveryStatus !== 'pending') return deliveryLabels[order.deliveryStatus];
+  if (order.paidAt) return 'Paid';
+  return order.method === 'cod' ? 'Cash on delivery' : 'Payment due';
+}
 
 export interface MarketRoom {
   id: string;
@@ -121,6 +132,8 @@ export function warmAccountApi() {
     // A failed warm-up must never prevent sign-in or registration.
   });
 }
+
+export const marketRefreshMs = 20_000;
 
 export async function marketRequest<T>(path: string, options?: RequestInit): Promise<T> {
   const response = await fetch('/market-api/' + path, options);

@@ -100,6 +100,25 @@ function customerEmailContent(message, origin) {
           '\n\nSign in to view your order and receipt:\n' + profile,
       };
     }
+    case 'order_status': {
+      const labels = { paid: 'Payment received', ready: 'Ready for pickup', collected: 'Order collected',
+        out_for_delivery: 'Out for delivery', delivered: 'Order delivered', cancelled: 'Order cancelled' };
+      const heading = Object.hasOwn(labels, message.status) ? labels[message.status] : '';
+      if (!heading || typeof message.orderNumber !== 'string' || !/^MW-[0-9]{8}-[0-9]{6,12}$/.test(message.orderNumber)) return null;
+      const orders = origin + '/orders';
+      return { subject: heading + ' · ' + message.orderNumber, heading,
+        description: 'Sign in to see the latest details for your Market Walk order.',
+        details: [['Order number', message.orderNumber]], action: 'View my orders', actionURL: orders,
+        body: heading + ' for ' + message.orderNumber + '.\n\n' + orders };
+    }
+    case 'premium_expiry': {
+      if (!Number.isSafeInteger(message.expiresAt) || message.expiresAt <= 0) return null;
+      const renewal = profile + '#premium';
+      const ends = Utilities.formatDate(new Date(message.expiresAt * 1000), 'Asia/Kolkata', 'd MMM yyyy, h:mm a') + ' IST';
+      const description = 'Your current plan ends on ' + ends + '. Sign in to choose a renewal plan.';
+      return { subject: 'Your Market Walk Premium is ending soon', heading: 'Keep your Premium benefits',
+        description, action: 'View Premium', actionURL: renewal, body: description + '\n\n' + renewal };
+    }
     default:
       return null;
   }

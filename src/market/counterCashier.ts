@@ -13,7 +13,6 @@ export function createCounterCashier(onReady: () => void) {
   const actions = new Map<Motion, THREE.AnimationAction>();
   let character: THREE.Group | undefined;
   let mixer: THREE.AnimationMixer | undefined;
-  let requested = false;
   let motion: Motion = 'idle';
   let elapsed = 0;
   let wavedFor: string | undefined;
@@ -114,18 +113,14 @@ export function createCounterCashier(onReady: () => void) {
     return true;
   }
 
+  void load().catch(error => {
+    if (!abort.signal.aborted) console.warn('The counter cashier could not load.', error);
+  });
+
   return {
     root, reach,
     animate(dt: number, reduced: boolean, distance: number, phase?: Phase, receiptId?: string) {
-      if (distance > 13) return;
-
-      if (!requested) {
-        requested = true;
-        void load().catch(error => {
-          if (!abort.signal.aborted) console.warn('The counter cashier could not load.', error);
-        });
-      }
-      if (!mixer) return;
+      if (distance > 13 || !mixer) return;
       if (reached) {
         arm.upper.quaternion.copy(armPose);
         arm.forearm.quaternion.copy(forearmPose);
@@ -158,11 +153,11 @@ export function createCounterCashier(onReady: () => void) {
     },
     dispose() {
       abort.abort();
+      root.removeFromParent();
       if (!character) return;
       mixer.stopAllAction();
       mixer.uncacheRoot(character);
       disposeMarketModel(character);
-      root.removeFromParent();
     },
   };
 }

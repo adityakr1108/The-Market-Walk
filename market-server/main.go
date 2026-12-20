@@ -83,6 +83,7 @@ func (a app) handler() http.Handler {
 	a.addPremiumRoutes(mux)
 	a.addPhotoRoutes(mux)
 	a.addFulfillmentRoutes(mux)
+	a.addOrderUpdateRoutes(mux)
 	mux.HandleFunc("GET /market-api/health", func(w http.ResponseWriter, r *http.Request) {
 		if err := a.store.db.PingContext(r.Context()); err != nil {
 			apiError(w, err)
@@ -229,26 +230,30 @@ func (a app) handler() http.Handler {
 			return
 		}
 		id := r.PathValue("id")
-		result, err := a.store.db.ExecContext(r.Context(), "UPDATE products SET stock=COALESCE($1,stock), price=COALESCE($2,price) WHERE id=$3 AND room_id IS NOT NULL AND archived=0", edit.Stock, edit.Price, id)
+		ctx := r.Context()
+		tx, err := a.store.db.BeginTx(ctx, nil)
 		if err != nil {
 			apiError(w, err)
 			return
 		}
-		changed, err := result.RowsAffected()
+		defer tx.Rollback()
+		previous, err := a.store.lockProductStock(ctx, tx, id)
 		if err != nil {
 			apiError(w, err)
 			return
 		}
-		if changed == 0 {
-			apiError(w, problem(http.StatusNotFound, "Product not found."))
-			return
+		product, err := readProduct(tx.QueryRowContext(ctx, "UPDATE products SET stock=COALESCE($1,stock), price=COALESCE($2,price) WHERE id=$3 RETURNING "+productFields, edit.Stock, edit.Price, id))
+		if err == nil {
+			err = recordInventory(ctx, tx, id, product.Stock-previous, product.Stock, "admin", "")
 		}
-		a.catalogChanged(r.Context())
-		product, err := readProduct(a.store.db.QueryRowContext(r.Context(), "SELECT "+productFields+" FROM products WHERE id=$1", id))
+		if err == nil {
+			err = tx.Commit()
+		}
 		if err != nil {
 			apiError(w, err)
 			return
 		}
+		a.catalogChanged(ctx)
 		jsonResponse(w, 200, product)
 	}))
 	mux.HandleFunc("/market-api/", func(w http.ResponseWriter, r *http.Request) {
@@ -350,12 +355,31 @@ func main() {
 		log.Fatal(err)
 	}
 	defer store.db.Close()
-	recoveryMailer, notifyCustomer := configuredCustomerMailers(publicOrigin)
+	recoveryMailer, notifyCustomer, queuedMailer := configuredMarketMail(publicOrigin)
+	market := app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, previewOrigins: previewOrigins, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: recoveryMailer, notifyCustomer: notifyCustomer, redis: configuredRedis(), verifyGoogle: configuredGoogleVerifier()}
 	server := &http.Server{Addr: net.JoinHostPort(env("HOST", "127.0.0.1"), env("PORT", "4070")),
-		Handler:           app{store: store, operator: os.Getenv("MARKET_OPERATOR_TOKEN"), adminUsername: strings.TrimSpace(os.Getenv("MARKET_ADMIN_USERNAME")), adminPassword: os.Getenv("MARKET_ADMIN_PASSWORD"), dist: dist, publicOrigin: publicOrigin, previewOrigins: previewOrigins, secureCookies: os.Getenv("MARKET_SECURE_COOKIES") == "1", sendRecoveryEmail: recoveryMailer, notifyCustomer: notifyCustomer, redis: configuredRedis(), verifyGoogle: configuredGoogleVerifier()}.handler(),
+		Handler:           market.handler(),
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 12 * time.Second, WriteTimeout: 20 * time.Second, IdleTimeout: 45 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
+	if queuedMailer != nil {
+		go func() {
+			ticker := time.NewTicker(time.Minute)
+			defer ticker.Stop()
+			for {
+				batch, cancel := context.WithTimeout(ctx, 45*time.Second)
+				if err := market.processEmailQueue(batch, queuedMailer); err != nil && ctx.Err() == nil {
+					log.Printf("could not process Market Walk email queue: %v", err)
+				}
+				cancel()
+				select {
+				case <-ctx.Done():
+					return
+				case <-ticker.C:
+				}
+			}
+		}()
+	}
 	go func() {
 		<-ctx.Done()
 		c, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -73,7 +73,7 @@ func backfillPremiumOrders(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-const premiumOrderColumns = `p.reference,p.plan,p.amount,COALESCE(p.requested_at,''),COALESCE(p.paid_at,''),p.ends_at`
+const premiumOrderColumns = `p.reference,p.plan,p.amount,COALESCE(p.requested_at,''),COALESCE(p.starts_at,p.paid_at,''),p.ends_at`
 
 func readPremiumOrder(row interface{ Scan(...any) error }, now time.Time, staff bool) (premiumOrder, error) {
 	var order premiumOrder
@@ -88,6 +88,9 @@ func readPremiumOrder(row interface{ Scan(...any) error }, now time.Time, staff 
 	order.Status = "pending"
 	if order.StartsAt != "" {
 		order.Status = "active"
+		if start, err := time.Parse(time.RFC3339, order.StartsAt); err == nil && start.After(now) {
+			order.Status = "scheduled"
+		}
 	}
 	if end.Valid {
 		expiry := time.Unix(end.Int64, 0).UTC()
@@ -153,11 +156,13 @@ func (a app) requestPremiumOrder(ctx context.Context, id string, plan premiumPla
 		return order, err
 	}
 	var active bool
-	if err := tx.QueryRowContext(ctx, `SELECT `+premiumAccess+` FROM customers c WHERE c.id=$1`, id, now.Unix()).Scan(&active); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT c.premium=1 OR EXISTS (SELECT 1 FROM premium_orders p
+		WHERE p.customer_id=c.id AND p.paid_at IS NOT NULL AND p.starts_at>$2 AND p.ends_at>$3)
+		FROM customers c WHERE c.id=$1`, id, now.Truncate(time.Second).Format(time.RFC3339), now.Unix()).Scan(&active); err != nil {
 		return order, err
 	}
 	if active {
-		return order, problem(409, "Premium is already active.")
+		return order, problem(409, "You already have lifetime Premium or a scheduled renewal.")
 	}
 	reference, err := newID()
 	if err != nil {
@@ -195,13 +200,23 @@ func (a app) confirmPremiumOrder(ctx context.Context, reference string) error {
 	if paid.Valid {
 		return nil
 	}
-	start := time.Now().UTC().Truncate(time.Second)
+	paidAt := time.Now().UTC().Truncate(time.Second)
+	start := paidAt
+	if plan != "legacy" {
+		var priorEnd sql.NullInt64
+		if err := tx.QueryRowContext(ctx, "SELECT MAX(ends_at) FROM premium_orders WHERE customer_id=$1 AND paid_at IS NOT NULL", customerID).Scan(&priorEnd); err != nil {
+			return err
+		}
+		if priorEnd.Valid && priorEnd.Int64 > start.Unix() {
+			start = time.Unix(priorEnd.Int64, 0).UTC()
+		}
+	}
 	var end any
 	if expiry := premiumEnd(plan, start); !expiry.IsZero() {
 		end = expiry.Unix()
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE premium_orders SET paid_at=$1,ends_at=$2 WHERE reference=$3`,
-		start.Format(time.RFC3339), end, reference); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE premium_orders SET paid_at=$1,ends_at=$2,starts_at=$3 WHERE reference=$4`,
+		paidAt.Format(time.RFC3339), end, start.Format(time.RFC3339), reference); err != nil {
 		return err
 	}
 	if plan == "legacy" {

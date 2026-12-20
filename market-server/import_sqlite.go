@@ -67,10 +67,12 @@ func importSQLite(path string, destination *sql.DB) error {
 		{"products", "id,name,description,category,brand,image,price,stock,room_id,archived,catalog_edited"},
 		{"customers", "id,name,email,mobile,salt,password_hash,premium"},
 		{"customer_google_identities", "subject,customer_id"},
-		{"orders", "id,checkout_key,basket,total,created_at,currency,receipt_no,method,tendered,cash_change,customer_id,paid_at,order_seq,order_pricing,delivery_status"},
+		{"orders", "id,checkout_key,basket,total,created_at,currency,receipt_no,method,tendered,cash_change,customer_id,paid_at,order_seq,order_pricing,delivery_status,cancelled_at,pickup_status"},
 		{"order_items", "order_id,product_id,name,quantity,unit_price"},
 		{"memberships", "customer_id,reference,amount,paid_at"},
-		{"premium_orders", "reference,customer_id,plan,amount,requested_at,paid_at,ends_at"},
+		{"premium_orders", "reference,customer_id,plan,amount,requested_at,paid_at,ends_at,starts_at"},
+		{"inventory_movements", "id,product_id,change_count,stock_after,reason,order_id,recorded_at"},
+		{"market_email_queue", "id,payload,next_attempt,sent_at"},
 		{"product_photos", "id,mime,data"},
 		{"delivery_zones", "prefix,fee,days,active"},
 		{"market_coupons", "code,kind,value,minimum,active"},
@@ -86,7 +88,8 @@ func importSQLite(path string, destination *sql.DB) error {
 	}
 	for _, table := range tables {
 		fields := table.fields
-		if table.name == "delivery_zones" || table.name == "market_coupons" || table.name == "customer_google_identities" || table.name == "premium_orders" {
+		switch table.name {
+		case "delivery_zones", "market_coupons", "customer_google_identities", "premium_orders", "inventory_movements", "market_email_queue":
 			var present bool
 			if err := snapshot.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name=$1)", table.name).Scan(&present); err != nil {
 				return err
@@ -95,22 +98,28 @@ func importSQLite(path string, destination *sql.DB) error {
 				continue
 			}
 		}
-		if table.name == "orders" {
-			for _, column := range []struct{ name, present, missing string }{
+		var optional []struct{ name, present, missing string }
+		switch table.name {
+		case "orders":
+			optional = []struct{ name, present, missing string }{
 				{"order_seq", "COALESCE(order_seq,rowid)", "rowid"},
 				{"order_pricing", "order_pricing", "'{}'"},
 				{"delivery_status", "delivery_status", "''"},
-			} {
-				var present bool
-				if err := snapshot.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info('orders') WHERE name=$1)", column.name).Scan(&present); err != nil {
-					return err
-				}
-				expr := column.missing
-				if present {
-					expr = column.present
-				}
-				fields = strings.Replace(fields, column.name, expr, 1)
+				{"cancelled_at", "cancelled_at", "NULL"}, {"pickup_status", "pickup_status", "''"},
 			}
+		case "premium_orders":
+			optional = []struct{ name, present, missing string }{{"starts_at", "starts_at", "NULL"}}
+		}
+		for _, column := range optional {
+			var present bool
+			if err := snapshot.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info($1) WHERE name=$2)", table.name, column.name).Scan(&present); err != nil {
+				return err
+			}
+			expr := column.missing
+			if present {
+				expr = column.present
+			}
+			fields = strings.Replace(fields, column.name, expr, 1)
 		}
 		if err := copyTable(ctx, snapshot, tx, table.name, fields, table.fields); err != nil {
 			return err

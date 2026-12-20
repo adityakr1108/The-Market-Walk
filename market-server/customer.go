@@ -32,7 +32,7 @@ const sessionCookie = "market_customer"
 const customerAPIPath = "/market-api"
 
 const customerFields = `c.id,c.name,c.email,c.mobile,` + premiumAccess + `,
- (SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=c.id ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL), EXISTS(SELECT 1 FROM customer_google_identities WHERE customer_id=c.id)`
+ (SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=c.id AND cancelled_at IS NULL ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL), EXISTS(SELECT 1 FROM customer_google_identities WHERE customer_id=c.id)`
 
 var indiaMobile = regexp.MustCompile(`^(\+91)?[6-9][0-9]{9}$`)
 
@@ -350,14 +350,14 @@ func (a app) confirmPayment(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	query := "UPDATE orders SET paid_at=COALESCE(paid_at,$1) WHERE id=$2 AND customer_id IS NOT NULL AND (method<>'cod' OR delivery_status IN ('out_for_delivery','delivered')) RETURNING customer_id"
-	err = tx.QueryRowContext(ctx, query, now, id).Scan(&customer)
+	var reference string
+	query := "UPDATE orders SET paid_at=COALESCE(paid_at,$1) WHERE id=$2 AND customer_id IS NOT NULL AND cancelled_at IS NULL AND (method<>'cod' OR delivery_status IN ('out_for_delivery','delivered')) RETURNING customer_id,COALESCE(receipt_no,'')"
+	err = tx.QueryRowContext(ctx, query, now, id).Scan(&customer, &reference)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = problem(404, "Payment reference not found.")
 	}
 	if err == nil {
-		_, err = tx.ExecContext(ctx, `UPDATE customers SET premium=1 WHERE id=$1 AND 2=(
-    SELECT COUNT(*) FROM (SELECT paid_at FROM orders WHERE customer_id=$2 ORDER BY order_seq DESC LIMIT 2) AS recent WHERE paid_at IS NOT NULL)`, customer, customer)
+		err = recordOrderPayment(ctx, tx, customer, id, reference)
 	}
 	if err == nil {
 		err = tx.Commit()

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 type marketEmailContent struct {
@@ -65,6 +66,20 @@ func marketEmail(message customerMail, origin *url.URL) (marketEmailContent, err
 			content.link = site + "/orders"
 		}
 		return content, nil
+	case "order_status":
+		heading := map[string]string{"paid": "Payment received", "ready": "Ready for pickup", "collected": "Order collected",
+			"out_for_delivery": "Out for delivery", "delivered": "Order delivered", "cancelled": "Order cancelled"}[message.Status]
+		if heading == "" || message.OrderNumber == "" {
+			return marketEmailContent{}, errors.New("missing order status")
+		}
+		return marketEmailContent{subject: heading + " · " + message.OrderNumber, heading: heading,
+			description: "Sign in to see the latest details for your Market Walk order.",
+			action:      "View my orders", link: site + "/orders", details: [][2]string{{"Order number", message.OrderNumber}}}, nil
+	case "premium_expiry":
+		expiry := time.Unix(message.ExpiresAt, 0).In(time.FixedZone("IST", 19800)).Format("2 January 2006 at 3:04 PM MST")
+		return marketEmailContent{subject: "Your Market Walk Premium is ending soon", heading: "Keep your Premium benefits",
+			description: "Your current plan ends on " + expiry + ". Sign in to choose a renewal plan.",
+			action:      "View Premium", link: site + "/profile#premium"}, nil
 	default:
 		return marketEmailContent{}, errors.New("unknown customer email kind")
 	}
@@ -114,6 +129,9 @@ func resendCustomerMailer(apiKey, from string, origin *url.URL, client *http.Cli
 		}
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("Authorization", "Bearer "+apiKey)
+		if message.IdempotencyKey != "" {
+			req.Header.Set("Idempotency-Key", message.IdempotencyKey)
+		}
 		response, err := client.Do(req)
 		if err != nil {
 			return errors.New("could not reach Resend")

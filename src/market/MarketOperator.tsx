@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, CreditCard, LockKeyhole, Package, ReceiptText, Search, Truck } from 'lucide-react';
-import { marketRequest, MarketRequestError, money } from './marketTypes';
+import { marketRefreshMs, marketRequest, MarketRequestError, money, orderStatus } from './marketTypes';
 import type { MarketProduct, MarketStore, Receipt } from './marketTypes';
 import { deliveryLabels } from './marketTypes';
 import FulfillmentAdmin from './FulfillmentAdmin';
@@ -15,6 +15,8 @@ import './operator.css';
 
 const emptyProduct = { id: '', name: '', description: '', brand: '', image: '', roomId: '', price: 0, stock: 0, category: '' };
 const nextDelivery = { pending:'packed', packed:'out_for_delivery', out_for_delivery:'delivered', delivered:undefined } as const;
+type InventoryMovement = { id: string; product: string; change: number; stock: number; reason: 'purchase' | 'cancellation' | 'admin'; order?: string; recordedAt: string };
+const movementLabels = { purchase: 'Purchase', cancellation: 'Stock returned', admin: 'Admin adjustment' };
 
 export default function MarketOperator() {
   const [checkingSession, setCheckingSession] = useState(true);
@@ -31,10 +33,13 @@ export default function MarketOperator() {
   const [settings, setSettings] = useState<FulfillmentSettings>({zones:[],coupons:[]});
   const [search, setSearch] = useState('');
   const [department, setDepartment] = useState('');
+  const [restockOnly, setRestockOnly] = useState(false);
+  const [movements, setMovements] = useState<InventoryMovement[]>();
   const matchingProducts = store?.products.filter(product =>
+    (!restockOnly || product.stock <= 5) &&
     (!department || product.roomId === department) &&
     [product.name,product.brand,product.category].some(value => value.toLowerCase().includes(search.trim().toLowerCase()))) ?? [];
-  const due = receipts.filter(order => order.customerOrder && !order.paidAt).length;
+  const due = receipts.filter(order => order.customerOrder && !order.paidAt && !order.cancelledAt).length;
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
     const [catalog, deleted, sales, requests, fulfillment] = await Promise.all([
@@ -65,10 +70,66 @@ export default function MarketOperator() {
     return () => abort.abort();
   }, [refresh]);
 
-  function clearConsole() {
+  const clearConsole = useCallback(() => {
     setStore(undefined); setArchived([]); setReceipts([]); setEditing(undefined); setPendingDelete('');
     setMemberships([]); setSettings({ zones: [], coupons: [] }); setSection('catalog'); setSearch(''); setDepartment('');
-  }
+    setRestockOnly(false); setMovements(undefined);
+  }, []);
+
+  const signedIn = store !== undefined;
+  useEffect(() => {
+    if (!signedIn || busy || section === 'fulfillment') return;
+    let request: AbortController | undefined;
+    let timer: number | undefined;
+
+    function stop() {
+      window.clearTimeout(timer);
+      request?.abort();
+    }
+
+    async function refreshSection() {
+      if (document.hidden) return;
+      window.clearTimeout(timer);
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+      let delay = marketRefreshMs;
+      try {
+        if (section === 'premium') {
+          const orders = await marketRequest<PremiumOrder[]>('operator/memberships', { signal });
+          if (!signal.aborted) setMemberships(orders);
+        } else if (section === 'receipts') {
+          const orders = await marketRequest<Receipt[]>('operator/orders', { signal });
+          if (!signal.aborted) setReceipts(orders);
+        } else {
+          const catalog = await marketRequest<MarketStore>('store', { signal });
+          if (!signal.aborted) setStore(catalog);
+        }
+      } catch (reason) {
+        if (controller.signal.aborted) return;
+        if (reason instanceof MarketRequestError && reason.status === 401) {
+          clearConsole();
+          setError('Your staff session expired. Sign in again.');
+          return;
+        }
+        delay = 60_000;
+      }
+      if (!controller.signal.aborted && !document.hidden) timer = window.setTimeout(refreshSection, delay);
+    }
+
+    function onVisibility() {
+      if (document.hidden) stop();
+      else void refreshSection();
+    }
+
+    if (!document.hidden) timer = window.setTimeout(refreshSection, marketRefreshMs);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      stop();
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [busy, clearConsole, section, signedIn]);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -140,6 +201,18 @@ export default function MarketOperator() {
     });
   }
 
+  function updateOrder(id: string, action: string, status?: string) {
+    if (action === 'cancel' && !window.confirm('Cancel this unpaid order and return its items to stock?')) return;
+    void run(async () => {
+      await marketRequest('operator/orders/' + id + '/' + action, status
+        ? { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status }) }
+        : { method: 'POST' });
+      await refresh();
+      setMovements(undefined);
+      if (action === 'cancel') setNotice('Order cancelled and stock returned.');
+    });
+  }
+
   function archive(product: MarketProduct, restore = false) {
     void run(async () => {
       await marketRequest('operator/products/' + product.id + (restore ? '/restore' : ''), {
@@ -187,7 +260,7 @@ export default function MarketOperator() {
             <>
               <dl className="operator-metrics">
                 <div><dt>Active products</dt><dd>{store.products.length}</dd></div>
-                <div><dt>Low stock (1–5)</dt><dd>{store.products.filter(p => p.stock > 0 && p.stock <= 5).length}</dd></div>
+                <div><dt>Needs restocking (0–5)</dt><dd>{store.products.filter(p => p.stock <= 5).length}</dd></div>
                 <div><dt>Recent orders due</dt><dd>{due}</dd></div>
               </dl>
               {section === 'catalog' && <section className="operator-card">
@@ -199,6 +272,19 @@ export default function MarketOperator() {
                   <label><Search size={16} /><input type="search" aria-label="Search inventory" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name or brand" /></label>
                   <select aria-label="Filter by department" value={department} onChange={e => setDepartment(e.target.value)}><option value="">All departments</option>{store.rooms.map(room => <option key={room.id} value={room.id}>{room.label}</option>)}</select>
                 </div>
+                <div className="market-admin-actions mb-3">
+                  <button type="button" aria-pressed={restockOnly} onClick={() => setRestockOnly(value => !value)}>Needs restocking</button>
+                  <button type="button" disabled={busy} onClick={() => void run(async () =>
+                    setMovements(await marketRequest<InventoryMovement[]>('operator/inventory')))}>View stock history</button>
+                </div>
+                {movements && <section className="market-empty mb-3">
+                  <h3>Recent stock changes</h3>
+                  {movements.length === 0 && <p>No stock changes recorded yet.</p>}
+                  <ul>{movements.map(change => <li className="market-line" key={change.id}>
+                    <span>{change.product} · {movementLabels[change.reason]}{change.order && ' · ' + change.order}</span>
+                    <span>{change.change > 0 ? '+' : ''}{change.change} · {change.stock} left · {new Date(change.recordedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</span>
+                  </li>)}</ul>
+                </section>}
                 {editing && <form key={editing.id || 'new'} className="market-admin-form" onSubmit={save}>
                   <h3 className="font-semibold">{editing.id ? 'Edit product' : 'New product'}</h3>
                   <label>Product name<input name="name" defaultValue={editing.name} required maxLength={160} /></label>
@@ -253,18 +339,23 @@ export default function MarketOperator() {
                 <div className="market-item-list">
                   {!receipts.length && <p className="market-empty">No receipts yet.</p>}
                   {receipts.map(order => {
-                    const status = order.deliveryStatus && nextDelivery[order.deliveryStatus];
+                    const status = !order.cancelledAt && order.deliveryStatus && nextDelivery[order.deliveryStatus];
+                    const pickup = order.method === 'counter' && order.paidAt && order.pickupStatus !== 'collected'
+                      ? order.pickupStatus === 'ready' ? 'collected' : 'ready' : undefined;
+                    const unpaid = order.customerOrder && !order.paidAt && !order.cancelledAt;
                     return <details className="market-empty" key={order.id}>
                     <summary>{order.number || order.id.slice(0, 8).toUpperCase()} · {money(order.total, order.currency, store.locale)}</summary>
                     <time dateTime={order.createdAt}>{new Date(order.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</time>
                     {order.method === 'cash' && <p>Cash {money(order.tendered, order.currency, store.locale)} · Change {money(order.change, order.currency, store.locale)}</p>}
-                    {order.method === 'counter' && <p>{order.paidAt ? 'Paid' : 'Payment due at counter'}</p>}
-                    {order.method === 'cod' && <p>{order.paidAt ? 'Paid' : 'Cash on delivery'}</p>}
+                    {order.customerOrder && <p>{orderStatus(order)}</p>}
+                    {order.paidAt && order.customerOrder && <p>Payment received</p>}
                     <DeliveryDetails order={order} />
                     <ul className="mt-2">{order.items.map(line => <li key={line.productId}>{line.quantity} × {line.name} · {money(line.unitPrice, order.currency, store.locale)} each</li>)}</ul>
                     <PriceBreakdown order={order} />
                     <div className="market-admin-actions mt-2">
-                      {order.customerOrder && !order.paidAt && (order.method !== 'cod' || order.deliveryStatus === 'out_for_delivery') && <button type="button" className="market-basket-button" disabled={busy} onClick={() => confirmPayment('orders/' + order.id)}>Confirm payment</button>}
+                      {unpaid && (order.method !== 'cod' || order.deliveryStatus === 'out_for_delivery') && <button type="button" className="market-basket-button" disabled={busy} onClick={() => confirmPayment('orders/' + order.id)}>Confirm payment</button>}
+                      {unpaid && order.deliveryStatus !== 'out_for_delivery' && order.deliveryStatus !== 'delivered' && <button type="button" disabled={busy} onClick={() => updateOrder(order.id, 'cancel')}>Cancel order</button>}
+                      {pickup && <button type="button" disabled={busy} onClick={() => updateOrder(order.id, 'pickup', pickup)}>{pickup === 'ready' ? 'Mark ready for pickup' : 'Mark collected'}</button>}
                       {status && <button type="button" className="market-basket-button" disabled={busy || (status==='delivered' && !order.paidAt)} onClick={() => void run(async () => {
                         await marketRequest('operator/orders/'+order.id+'/delivery',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});
                         await refresh();

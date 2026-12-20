@@ -220,20 +220,7 @@ func (a app) advanceDelivery(w http.ResponseWriter, r *http.Request) {
 		apiError(w, problem(400, "Choose a valid delivery status."))
 		return
 	}
-	result, err := a.store.db.ExecContext(r.Context(), `UPDATE orders SET delivery_status=$1
-		WHERE id=$2 AND method='cod' AND delivery_status=$3 AND ($1<>'delivered' OR paid_at IS NOT NULL)`, in.Status, r.PathValue("id"), prev)
-	if err != nil {
-		apiError(w, err)
-		return
-	}
-	changed, err := result.RowsAffected()
-	if err != nil {
-		apiError(w, err)
-		return
-	}
-	if changed == 0 {
-		apiError(w, problem(409, "Refresh the order before advancing delivery. Confirm cash payment before marking it delivered."))
-		return
-	}
-	jsonResponse(w, 200, map[string]string{"status": in.Status})
+	a.updateFulfillment(w, r, `UPDATE orders SET delivery_status=$1
+		WHERE id=$2 AND method='cod' AND delivery_status=$3 AND cancelled_at IS NULL
+		AND ($1<>'delivered' OR paid_at IS NOT NULL)`, in.Status, prev)
 }

@@ -41,6 +41,12 @@ Upload the downloaded Supabase CA as a Render secret file named `supabase-ca.crt
 
 Password recovery sends a single-use link that expires after 30 minutes. For Gmail on Render Free, follow the [Google Apps Script recovery setup](gmail-recovery.md). For Resend, configure both email variables with the HTTPS `MARKET_PUBLIC_ORIGIN` and verify your sending domain before testing with a customer inbox. [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction)
 
+### Order updates and Premium reminders
+
+Set `MARKET_RESEND_API_KEY` and `MARKET_RESEND_FROM` for order milestone and Premium reminder emails. If using the Google Apps Script relay instead, redeploy the updated relay from this repository. The backend checks its persistent email queue every minute while the service runs. If the service sleeps, it checks again after startup. A timed Premium plan becomes eligible for one reminder during its last seven days. A paid renewal starts when the existing plan ends.
+
+Staff can cancel an unpaid order before it leaves the store. Cancellation restores its quantity exactly once. The Catalog panel shows items at five units or fewer and the latest 100 stock changes since this feature was enabled.
+
 ## 3. Create the Cloudflare Pages frontend
 
 1. In Cloudflare **Workers & Pages**, create a Pages project and connect the same GitHub repository. Select the branch with these changes.

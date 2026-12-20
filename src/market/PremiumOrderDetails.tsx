@@ -10,6 +10,7 @@ const planLabels = {
 const statusLabels = {
   pending: 'Payment due',
   active: 'Active',
+  scheduled: 'Renewal scheduled',
   expired: 'Expired',
 };
 

@@ -20,9 +20,8 @@ export function makeTill(podium: THREE.Group, onReady: () => void) {
   const materials = new Set<THREE.Material>();
   const sphere = new THREE.SphereGeometry(1, 18, 12);
   const cube = new THREE.BoxGeometry();
-  const cylinder = new THREE.CylinderGeometry(1, 1, 1, 18);
   const plane = new THREE.PlaneGeometry();
-  for (const geometry of [sphere, cube, cylinder, plane]) geometries.add(geometry);
+  for (const geometry of [sphere, cube, plane]) geometries.add(geometry);
   const palette = new Map<string, THREE.MeshStandardMaterial>();
   function model(geometry: THREE.BufferGeometry, color: string, x: number, y: number, z: number, w: number, h: number, d: number, group: THREE.Group = podium) {
     let material = palette.get(color);
@@ -38,61 +37,9 @@ export function makeTill(podium: THREE.Group, onReady: () => void) {
     return mesh;
   }
 
-  const cashier = new THREE.Group();
-  cashier.position.set(-.56, 0, -.84);
-  podium.add(cashier);
-  const rig = createCounterCashier(() => {
-    cashier.removeFromParent();
-    onReady();
-  });
+  const rig = createCounterCashier(onReady);
   rig.root.position.set(-.56, 0, -.94);
   podium.add(rig.root);
-  const uniform = '#176664', skin = '#bd815b', hair = '#29202a', collar = '#e4f2e9';
-  model(sphere, uniform, 0, 1.25, 0, .27, .35, .15, cashier);
-  model(sphere, uniform, 0, 1.40, 0, .36, .15, .154, cashier);
-  model(cylinder, '#25383a', 0, .85, 0, .23, .48, .125, cashier);
-  model(cylinder, skin, 0, 1.59, 0, .074, .19, .07, cashier);
-  const leftCollar = model(cube, collar, -.057, 1.494, .135, .047, .15, .037, cashier);
-  leftCollar.rotation.z = .44;
-  const rightCollar = model(cube, collar, .057, 1.494, .135, .047, .15, .037, cashier);
-  rightCollar.rotation.z = -.44;
-  model(cube, '#efcf87', -.16, 1.37, .148, .105, .052, .019, cashier);
-
-  const head = new THREE.Group();
-  head.position.set(0, 1.79, 0);
-  cashier.add(head);
-  model(sphere, hair, 0, .022, -.039, .167, .215, .147, head);
-  model(sphere, skin, 0, -.012, .032, .141, .168, .134, head);
-  const fringe = model(sphere, hair, -.05, .102, .085, .117, .058, .092, head);
-  fringe.rotation.z = -.32;
-  model(sphere, hair, .114, .048, .018, .045, .128, .095, head);
-  const ponytail = model(sphere, hair, .116, -.122, -.104, .072, .20, .08, head);
-  ponytail.rotation.z = .34;
-  for (const side of [-1, 1]) {
-    model(sphere, skin, side*.138, -.018, .054, .027, .043, .025, head);
-    model(sphere, '#e0bd70', side*.147, -.055, .067, .014, .018, .012, head);
-    model(sphere, '#291f25', side*.055, .006, .151, .012, .015, .009, head);
-    const brow = model(sphere, hair, side*.057, .037, .151, .028, .006, .006, head);
-    brow.rotation.z = -side*.12;
-  }
-  model(sphere, skin, 0, -.022, .16, .026, .028, .023, head);
-  model(sphere, '#764446', 0, -.078, .142, .032, .008, .012, head);
-
-  const shoulders = [-.29,.29].map(x => new THREE.Vector3(x,1.43,.015));
-  const arms = shoulders.map(() => ({
-    sleeve: model(cylinder, uniform, 0,0,0,.079, .26,.079,cashier),
-    forearm: model(cylinder, skin, 0,0,0,.052,.24,.052,cashier),
-    hand: model(sphere, skin, 0,0,0,.063,.041,.075,cashier),
-  }));
-  const axis = new THREE.Vector3(0,1,0);
-  const direction = new THREE.Vector3();
-  function positionSegment(mesh: THREE.Mesh, from: THREE.Vector3, to: THREE.Vector3) {
-    direction.subVectors(to,from);
-    mesh.scale.y = direction.length();
-    mesh.position.copy(from).lerp(to,.5);
-    mesh.quaternion.setFromUnitVectors(axis,direction.normalize());
-  }
-  const elbow = new THREE.Vector3(), hand = new THREE.Vector3();
 
   const monitor = new THREE.Group();
   monitor.position.set(.85,1.58,.16);
@@ -206,17 +153,6 @@ export function makeTill(podium: THREE.Group, onReady: () => void) {
     scanTarget.set(-1.06 + travel * .77, 1.18 + lift, -.33 + .13 * Math.sin(Math.PI * progress));
     const reachWeight = THREE.MathUtils.smoothstep(progress, 0, .12) * (1 - THREE.MathUtils.smoothstep(progress, .87, 1));
     const holding = scanning && !reducedMotion && rig.reach(scanTarget, grip, reachWeight);
-    if (cashier.parent) arms.forEach((arm,i) => {
-      const side = i === 0 ? -1 : 1;
-      elbow.set(side*.32,1.21,.25);
-      hand.set(side*.23,1.16,.51);
-      if (i === 0 && scanning && !reducedMotion) {
-        hand.copy(scanTarget).sub(cashier.position);
-      }
-      positionSegment(arm.sleeve,shoulders[i],elbow);
-      positionSegment(arm.forearm,elbow,hand);
-      arm.hand.position.copy(hand);
-    });
     if (!scanning) return;
     if (reducedMotion) item.position.set(-.66, 1.27, -.20);
     else {

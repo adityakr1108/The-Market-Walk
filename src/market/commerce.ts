@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import type { Product } from '@/lib/database';
+import { trackFirstBasketAdd } from './basketAnalytics';
 import { MarketRequestError, marketRequest } from './marketTypes';
 import type { MarketProduct, MarketStore } from './marketTypes';
 
@@ -97,8 +98,12 @@ export function setQuantity(id: string, quantity: number) {
   write({ key: crypto.randomUUID(), units });
 }
 export function addProduct(id: string, stock: number, quantity = 1) {
-  const next = Math.min(20, stock, (basket.units[id] || 0) + quantity);
-  if (next > (basket.units[id] || 0)) setQuantity(id, next);
+  const current = basket.units[id] || 0;
+  const next = Math.min(20, stock, current + quantity);
+  if (next > current) {
+    setQuantity(id, next);
+    trackFirstBasketAdd();
+  }
 }
 export function clearBasket(expectedKey: string) {
   if (basket.key === expectedKey) write({ key: crypto.randomUUID(), units: {} });
